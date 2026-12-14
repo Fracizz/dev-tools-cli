@@ -1,0 +1,160 @@
+// Package render 把 registry.Result 输出成人读的表格或机读的 JSON。
+package render
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/Fracizz/dev-tools-cli/internal/registry"
+)
+
+// Format 输出格式。
+type Format string
+
+const (
+	Table  Format = "table"
+	JSON   Format = "json"
+	NDJSON Format = "ndjson"
+	Raw    Format = "raw"
+)
+
+// Parse 解析 --output 的取值。
+func Parse(s string) (Format, error) {
+	switch Format(strings.ToLower(s)) {
+	case Table:
+		return Table, nil
+	case JSON:
+		return JSON, nil
+	case NDJSON:
+		return NDJSON, nil
+	case Raw:
+		return Raw, nil
+	}
+	return "", fmt.Errorf("不支持的输出格式 %q（可选 table|json|ndjson|raw）", s)
+}
+
+// Write 按格式输出结果。
+func Write(w io.Writer, f Format, r *registry.Result) error {
+	if r == nil {
+		return nil
+	}
+	switch f {
+	case JSON:
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(toJSON(r))
+	case NDJSON:
+		enc := json.NewEncoder(w)
+		if len(r.Columns) > 0 {
+			for _, row := range r.Rows {
+				m := map[string]any{}
+				for i, c := range r.Columns {
+					if i < len(row) {
+						m[c] = row[i]
+					}
+				}
+				if err := enc.Encode(m); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		return enc.Encode(toJSON(r))
+	case Raw:
+		if r.Text != "" {
+			_, err := io.WriteString(w, r.Text)
+			return err
+		}
+		if len(r.Blob) > 0 {
+			_, err := w.Write(r.Blob)
+			return err
+		}
+		return nil
+	default:
+		return writeTable(w, r)
+	}
+}
+
+func toJSON(r *registry.Result) any {
+	if len(r.Columns) > 0 {
+		rows := make([]map[string]any, 0, len(r.Rows))
+		for _, row := range r.Rows {
+			m := map[string]any{}
+			for i, c := range r.Columns {
+				if i < len(row) {
+					m[c] = row[i]
+				}
+			}
+			rows = append(rows, m)
+		}
+		return map[string]any{"rows": rows, "count": len(rows)}
+	}
+	if r.Data != nil {
+		return r.Data
+	}
+	out := map[string]any{}
+	if r.Text != "" {
+		out["text"] = r.Text
+	}
+	if r.Affected != 0 {
+		out["affected"] = r.Affected
+	}
+	return out
+}
+
+func writeTable(w io.Writer, r *registry.Result) error {
+	if len(r.Columns) > 0 {
+		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, strings.Join(r.Columns, "\t"))
+		seps := make([]string, len(r.Columns))
+		for i, c := range r.Columns {
+			seps[i] = strings.Repeat("-", len(c))
+		}
+		fmt.Fprintln(tw, strings.Join(seps, "\t"))
+		for _, row := range r.Rows {
+			cells := make([]string, len(r.Columns))
+			for i := range r.Columns {
+				if i < len(row) {
+					cells[i] = cell(row[i])
+				}
+			}
+			fmt.Fprintln(tw, strings.Join(cells, "\t"))
+		}
+		if err := tw.Flush(); err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "\n(%d 行)\n", len(r.Rows))
+		return nil
+	}
+	if r.Text != "" {
+		fmt.Fprintln(w, strings.TrimRight(r.Text, "\n"))
+	}
+	if len(r.Blob) > 0 {
+		w.Write(r.Blob)
+	}
+	if r.Data != nil && r.Text == "" {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(r.Data)
+	}
+	if r.Affected != 0 {
+		fmt.Fprintf(w, "影响 %d 行\n", r.Affected)
+	}
+	return nil
+}
+
+func cell(v any) string {
+	switch t := v.(type) {
+	case nil:
+		return "NULL"
+	case []byte:
+		return string(t)
+	case string:
+		return strings.ReplaceAll(t, "\n", "\\n")
+	default:
+		return fmt.Sprint(v)
+	}
+}

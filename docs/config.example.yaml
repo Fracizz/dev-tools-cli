@@ -1,0 +1,49 @@
+# dev-tools-cli 配置示例：复制到 ~/.dev-tools-cli/config.yaml 后按需修改。
+# 凭据建议写成 env:NAME，由环境变量注入，不要把明文密码提交进仓库。
+
+record:
+  enabled: true
+  keep_days: 90
+
+targets:
+  - name: prod-ro
+    kind: mysql
+    desc: 生产库只读账号
+    host: 10.0.0.12
+    port: 3306
+    user: reader
+    pass: env:PROD_MYSQL_PASS
+    database: orders
+    params: "parseTime=true&timeout=5s"
+    tunnel: bastion          # 经跳板机连接
+    # allow_write 默认 false：所有写语句会被策略层直接拒绝
+    deny:
+      - "(?i)information_schema"
+
+  - name: prod-cache
+    kind: redis
+    host: 10.0.0.31
+    port: 6379
+    pass: env:PROD_REDIS_PASS
+    db: 0
+    tunnel: bastion
+
+  - name: bastion
+    kind: ssh
+    host: 203.0.113.9
+    port: 22
+    user: ops
+    key_file: ~/.ssh/id_ed25519
+    allow_write: true        # 允许 ssh push / 写文件
+    deny:
+      - "\\bsystemctl\\s+(stop|disable)\\b"
+
+  - name: ci
+    kind: jenkins
+    url: https://jenkins.example.com
+    user: bot
+    token: env:JENKINS_TOKEN
+    allow_write: true        # 允许触发构建
+
+skill_dirs:
+  - ~/.dev-tools-cli/skills
