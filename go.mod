@@ -1,6 +1,6 @@
 module github.com/Fracizz/dev-tools-cli
 
-go 1.27.0
+go 1.26.0
 
 require (
 	github.com/go-sql-driver/mysql v1.11.0
