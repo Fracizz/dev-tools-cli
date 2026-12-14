@@ -138,7 +138,7 @@ func (c *Client) exec(ctx context.Context, command string) (*execOutput, error) 
 	if err != nil {
 		return nil, fmt.Errorf("在 %s（%s）上创建会话失败：%w", c.name, c.addr, err)
 	}
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 
 	var (
 		mu        sync.Mutex
@@ -165,7 +165,11 @@ func (c *Client) exec(ctx context.Context, command string) (*execOutput, error) 
 	case <-ctx.Done():
 		_ = sess.Signal(gossh.SIGKILL)
 		_ = sess.Close()
-		<-done // Close 之后 Wait 必然返回，等它退出避免泄漏
+		// Close 之后 Wait 必然返回，等它退出避免 goroutine 泄漏；
+		// 此时命令是被我们主动杀掉的，Wait 的错误没有参考价值。
+		if killErr := <-done; killErr != nil {
+			_ = killErr
+		}
 		waitErr = ctx.Err()
 	}
 

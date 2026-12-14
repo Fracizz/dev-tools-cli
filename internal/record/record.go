@@ -123,7 +123,8 @@ func (s *Store) Finish(ctx context.Context, op *Op, blob []byte) error {
 		return fmt.Errorf("写记录：%w", err)
 	}
 	if s.fts && op.Payload != "" {
-		s.db.ExecContext(ctx, `INSERT INTO ops_fts (id,payload) VALUES (?,?)`, op.ID, op.Payload)
+		// 全文索引是检索加速手段，写失败不影响主记录，忽略即可。
+		_, _ = s.db.ExecContext(ctx, `INSERT INTO ops_fts (id,payload) VALUES (?,?)`, op.ID, op.Payload)
 	}
 	return nil
 }
@@ -182,7 +183,7 @@ func (s *Store) Search(ctx context.Context, f Filter) ([]Op, error) {
 	if err != nil {
 		return nil, fmt.Errorf("查询记录：%w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []Op
 	for rows.Next() {
 		var o Op
@@ -226,10 +227,10 @@ func (s *Store) Prune(ctx context.Context, before time.Time) (int64, error) {
 		for rows.Next() {
 			var p string
 			if rows.Scan(&p) == nil && p != "" {
-				os.Remove(p)
+				_ = os.Remove(p)
 			}
 		}
-		rows.Close()
+		_ = rows.Close()
 	}
 	res, err := s.db.ExecContext(ctx, `DELETE FROM ops WHERE ts < ?`, before.UnixMilli())
 	if err != nil {
@@ -251,7 +252,7 @@ func (s *Store) Stats(ctx context.Context, by string) ([]map[string]any, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var out []map[string]any
 	for rows.Next() {
 		var k string

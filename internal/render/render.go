@@ -117,14 +117,24 @@ func toJSON(r *registry.Result) any {
 }
 
 func writeTable(w io.Writer, r *registry.Result) error {
+	// 收集第一个写错误：终端输出里逐行判错太啰嗦，但错误也不能吞掉。
+	var werr error
+	pf := func(format string, a ...any) {
+		if werr == nil {
+			_, werr = fmt.Fprintf(w, format, a...)
+		}
+	}
+
 	if len(r.Columns) > 0 {
+		// tabwriter 是带缓冲的：写入阶段的错误会在 Flush 时统一返回，
+		// 所以这里显式忽略各行的返回值，只检查 Flush。
 		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, strings.Join(r.Columns, "\t"))
+		_, _ = fmt.Fprintln(tw, strings.Join(r.Columns, "\t"))
 		seps := make([]string, len(r.Columns))
 		for i, c := range r.Columns {
 			seps[i] = strings.Repeat("-", len(c))
 		}
-		fmt.Fprintln(tw, strings.Join(seps, "\t"))
+		_, _ = fmt.Fprintln(tw, strings.Join(seps, "\t"))
 		for _, row := range r.Rows {
 			cells := make([]string, len(r.Columns))
 			for i := range r.Columns {
@@ -132,23 +142,26 @@ func writeTable(w io.Writer, r *registry.Result) error {
 					cells[i] = cell(row[i])
 				}
 			}
-			fmt.Fprintln(tw, strings.Join(cells, "\t"))
+			_, _ = fmt.Fprintln(tw, strings.Join(cells, "\t"))
 		}
 		if err := tw.Flush(); err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "\n(%d 行)\n", len(r.Rows))
+		pf("\n(%d 行)\n", len(r.Rows))
 		if r.Text != "" {
-			fmt.Fprintln(w, strings.TrimRight(r.Text, "\n"))
+			pf("%s\n", strings.TrimRight(r.Text, "\n"))
 		}
-		return nil
+		return werr
 	}
+
 	// Text 是给人看的摘要，Blob 是落盘的完整输出：有摘要就不要把全量再喷一遍，
 	// 完整内容通过 devx log show <id> --full 查看。
 	if r.Text != "" {
-		fmt.Fprintln(w, strings.TrimRight(r.Text, "\n"))
+		pf("%s\n", strings.TrimRight(r.Text, "\n"))
 	} else if len(r.Blob) > 0 {
-		w.Write(r.Blob)
+		if _, err := w.Write(r.Blob); err != nil {
+			return err
+		}
 	}
 	if r.Data != nil && r.Text == "" {
 		enc := json.NewEncoder(w)
@@ -156,9 +169,9 @@ func writeTable(w io.Writer, r *registry.Result) error {
 		return enc.Encode(r.Data)
 	}
 	if r.Affected != 0 {
-		fmt.Fprintf(w, "影响 %d 行\n", r.Affected)
+		pf("影响 %d 行\n", r.Affected)
 	}
-	return nil
+	return werr
 }
 
 func cell(v any) string {

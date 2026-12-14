@@ -110,7 +110,7 @@ func runQuery(ctx context.Context, req *registry.Request) (*registry.Result, err
 	if err != nil {
 		return nil, fmt.Errorf("目标 %q 执行查询失败（%s）：%w", req.Target, brief(stmt), err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	cols, data, truncated, err := collectRows(rows, limit)
 	if err != nil {
@@ -234,7 +234,7 @@ func queryTable(ctx context.Context, db *sql.DB, target, stmt string, args ...an
 	if err != nil {
 		return nil, fmt.Errorf("目标 %q 执行查询失败（%s）：%w", target, brief(stmt), err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	cols, data, _, err := collectRows(rows, 0)
 	if err != nil {
 		return nil, fmt.Errorf("目标 %q 读取查询结果失败（%s）：%w", target, brief(stmt), err)
@@ -248,7 +248,7 @@ func showCreate(ctx context.Context, db *sql.DB, target, stmt string) (string, e
 	if err != nil {
 		return "", fmt.Errorf("目标 %q 执行失败（%s）：%w", target, brief(stmt), err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	_, data, _, err := collectRows(rows, 1)
 	if err != nil {
 		return "", fmt.Errorf("目标 %q 读取失败（%s）：%w", target, brief(stmt), err)

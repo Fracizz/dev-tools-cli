@@ -178,7 +178,7 @@ func runPush(ctx context.Context, req *registry.Request) (*registry.Result, erro
 	if err != nil {
 		return nil, fmt.Errorf("打开本地文件 %s：%w", local, err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	st, err := src.Stat()
 	if err != nil {
 		return nil, fmt.Errorf("读取本地文件信息 %s：%w", local, err)
@@ -258,7 +258,7 @@ func runPull(ctx context.Context, req *registry.Request) (*registry.Result, erro
 	if err != nil {
 		return nil, fmt.Errorf("打开远端文件 %s：%w", remote, err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	dst, err := os.OpenFile(local, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("创建本地文件 %s：%w", local, err)
@@ -294,7 +294,7 @@ func runCat(ctx context.Context, req *registry.Request) (*registry.Result, error
 	if err != nil {
 		return nil, fmt.Errorf("打开远端文件 %s：%w", p, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	lines := req.Args.Int("lines")
 	var data []byte

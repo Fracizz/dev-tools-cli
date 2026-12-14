@@ -97,7 +97,7 @@ func (c *Client) Ping(ctx context.Context) error {
 	_, err := c.get(ctx, "/api/json", url.Values{"tree": {"mode"}}, maxBodyBytes)
 	var he *HTTPError
 	if errors.As(err, &he) && (he.Status == http.StatusUnauthorized || he.Status == http.StatusForbidden) {
-		return fmt.Errorf("Jenkins 认证失败（HTTP %d）：用户名或 token 不对，或该账号没有读取权限", he.Status)
+		return fmt.Errorf("jenkins 认证失败（HTTP %d）：用户名或 token 不对，或该账号没有读取权限", he.Status)
 	}
 	if err != nil {
 		return fmt.Errorf("连接 Jenkins %s 失败：%w", c.base, err)
@@ -166,7 +166,7 @@ func (c *Client) do(ctx context.Context, method, path string, q, form url.Values
 			return nil, fmt.Errorf("请求 %s %s 失败：%w", method, path, err)
 		}
 		data, rerr := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if rerr != nil {
 			return nil, fmt.Errorf("读取响应 %s %s 失败：%w", method, path, rerr)
 		}

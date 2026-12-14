@@ -108,7 +108,9 @@ func logShowCmd(a *app.App, g *Global) *cobra.Command {
 					if err != nil {
 						return err
 					}
-					os.Stdout.Write(b)
+					if _, err := os.Stdout.Write(b); err != nil {
+						return err
+					}
 				} else {
 					fmt.Println("（加 --full 查看完整输出）")
 				}

@@ -186,6 +186,6 @@ func (a *App) record(ctx context.Context, act *registry.Action, c Call, payload 
 		blob = res.Blob
 	}
 	if err := a.Store.Finish(ctx, op, blob); err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintf(stderr, "警告：操作记录写入失败：%v\n", err)
+		_, _ = fmt.Fprintf(stderr, "警告：操作记录写入失败：%v\n", err)
 	}
 }
