@@ -1,0 +1,38 @@
+# 示例 skill：发布后冒烟——触发构建、等结果、再上机器确认进程起来了。
+# 注意 write: true 只是声明意图，目标仍需在 config.yaml 里配 allow_write: true。
+name: deploy-smoke
+description: 触发构建并等待结果，随后在目标机确认服务已起
+
+params:
+  job:
+    type: string
+    required: true
+    desc: Jenkins job 名
+  service:
+    type: string
+    default: nginx
+    desc: 要确认的 systemd 服务名
+  host:
+    type: string
+    required: true
+    desc: 要上去确认的 ssh 目标名
+
+steps:
+  - id: build
+    use: jenkins.build
+    target: ci
+    write: true
+    with:
+      job: "{{.job}}"
+      wait: "true"
+      timeout: 900
+
+  - id: check
+    use: ssh.exec
+    target: "{{.host}}"
+    with:
+      command: "systemctl is-active {{.service}}"
+
+output: |
+  构建 {{.build.text}}
+  服务 {{.service}} 在 {{.host}} 上状态：{{.check.text}}

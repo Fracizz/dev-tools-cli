@@ -1,0 +1,38 @@
+# 示例 skill：把三个系统的查询编排成「查一次订单为什么卡住」。
+# 放到 ~/.dev-tools-cli/skills/ 下即可用 `devx skill run check-order-stuck --order_id 10086` 执行。
+name: check-order-stuck
+description: 查订单卡单：DB 状态 + Redis 锁 + 最近一次发布
+
+params:
+  order_id:
+    type: string
+    required: true
+    desc: 订单号
+
+steps:
+  - id: row
+    use: db.query
+    target: prod-ro
+    with:
+      sql: "SELECT id, status, updated_at FROM orders WHERE id = ?"
+      args: ["{{.order_id}}"]
+
+  - id: lock
+    use: redis.get
+    target: prod-cache
+    continue_on_error: true
+    with:
+      key: "lock:order:{{.order_id}}"
+
+  - id: deploy
+    use: jenkins.last_build
+    target: ci
+    continue_on_error: true
+    with:
+      job: order-service
+
+output: |
+  订单 {{.order_id}}
+    DB 状态    {{with .row.first}}{{.status}}（更新于 {{.updated_at}}）{{else}}查无此单{{end}}
+    Redis 锁   {{.lock.text}}
+    末次发布   {{with .deploy.data}}#{{.number}} {{.result}}{{else}}未取到{{end}}

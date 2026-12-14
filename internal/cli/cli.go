@@ -52,7 +52,7 @@ func Build(a *app.App, version string) *cobra.Command {
 	for _, mod := range a.Reg.Modules() {
 		root.AddCommand(moduleCmd(a, g, mod))
 	}
-	root.AddCommand(targetsCmd(a, g), describeCmd(a, g), LogCmd(a, g))
+	root.AddCommand(targetsCmd(a, g), describeCmd(a, g), LogCmd(a, g), SkillCmd(a, g), MCPCmd(a, version))
 	return root
 }
 

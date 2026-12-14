@@ -158,3 +158,47 @@ func cell(v any) string {
 		return fmt.Sprint(v)
 	}
 }
+
+// AsMap 把结果摊平成模板可用的 map，供 skill 引擎在步骤之间传值。
+// 形如 {"rows": [...], "text": "...", "data": ..., "affected": n, "count": n}
+func AsMap(r *registry.Result) map[string]any {
+	out := map[string]any{}
+	if r == nil {
+		return out
+	}
+	if len(r.Columns) > 0 {
+		rows := make([]map[string]any, 0, len(r.Rows))
+		for _, row := range r.Rows {
+			m := map[string]any{}
+			for i, c := range r.Columns {
+				if i < len(row) {
+					m[c] = cellValue(row[i])
+				}
+			}
+			rows = append(rows, m)
+		}
+		out["rows"] = rows
+		out["count"] = len(rows)
+		if len(rows) > 0 {
+			out["first"] = rows[0]
+		}
+	}
+	if r.Text != "" {
+		out["text"] = strings.TrimRight(r.Text, "\n")
+	}
+	if r.Data != nil {
+		out["data"] = r.Data
+	}
+	if r.Affected != 0 {
+		out["affected"] = r.Affected
+	}
+	return out
+}
+
+// cellValue 把驱动返回的原始值转成模板友好的类型。
+func cellValue(v any) any {
+	if b, ok := v.([]byte); ok {
+		return string(b)
+	}
+	return v
+}
