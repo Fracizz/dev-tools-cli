@@ -176,7 +176,6 @@ func TestPayloads(t *testing.T) {
 
 	// 经 DryRun 管道取到 payload（输出形如 "[dry-run] ...\n<payload>"）。
 	cfg := &profile.Config{Targets: []profile.Target{{Name: "box", Kind: profile.KindSSH, Host: "h", Port: 22, User: "u", AllowWrite: true}}}
-	a = app.New(reg, cfg, nil, "test")
 	cases := []struct {
 		id   string
 		args registry.Args
@@ -189,7 +188,7 @@ func TestPayloads(t *testing.T) {
 		{"ssh.cat", registry.Args{"path": "/etc/hosts"}, "/etc/hosts"},
 		{"ssh.ls", registry.Args{"path": "/var"}, "/var"},
 	}
-	// 重新注册到新 App（payload 表属于 App 实例）。
+	// payload 表属于 App 实例，换成带目标的新 App 再注册一次。
 	reg2 := registry.New()
 	a = app.New(reg2, cfg, nil, "test")
 	Register(a, reg2)

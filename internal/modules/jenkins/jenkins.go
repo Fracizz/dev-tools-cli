@@ -630,8 +630,8 @@ func runStop(ctx context.Context, req *registry.Request) (*registry.Result, erro
 		return &registry.Result{Text: fmt.Sprintf("%s #%d 已经结束（%s），无需停止", name, bi.Number, bi.result()), Data: data}, nil
 	}
 	// 用确切构建号停止，避免 lastBuild 在两次请求之间指向别的构建。
-	jp := strings.TrimSuffix(bpath, "/"+req.Args.String("build"))
-	if _, err := c.post(ctx, jp+"/"+strconv.Itoa(bi.Number)+"/stop", nil); err != nil {
+	_, jp, _ := jobArg(req)
+	if _, err := c.post(ctx, "/"+jp+"/"+strconv.Itoa(bi.Number)+"/stop", nil); err != nil {
 		return nil, fmt.Errorf("停止 %s #%d 失败：%w", name, bi.Number, err)
 	}
 	data["stopped"] = true

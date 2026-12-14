@@ -16,11 +16,10 @@ var builtinDanger = map[profile.Kind][]*regexp.Regexp{
 	profile.KindMySQL: {
 		regexp.MustCompile(`(?i)^\s*drop\s+(database|table|index)\b`),
 		regexp.MustCompile(`(?i)^\s*truncate\b`),
-		regexp.MustCompile(`(?i)^\s*(delete|update)\b(?s:(?!.*\bwhere\b).)*$`),
 		regexp.MustCompile(`(?i)\bgrant\b|\brevoke\b`),
 	},
 	profile.KindRedis: {
-		regexp.MustCompile(`(?i)^(flushall|flushdb|shutdown|config|debug|replicaof|slaveof|cluster)$`),
+		regexp.MustCompile(`(?i)^(flushall|flushdb|shutdown|config|debug|replicaof|slaveof|cluster|swapdb|migrate|script\s+flush|failover|reset)\b`),
 	},
 	profile.KindSSH: {
 		regexp.MustCompile(`\brm\s+-[a-zA-Z]*[rf]`),
@@ -33,6 +32,19 @@ var builtinDanger = map[profile.Kind][]*regexp.Regexp{
 // 只读判定：这些开头的 SQL / Redis 命令视为读。
 var readOnlySQL = regexp.MustCompile(`(?i)^\s*(select|show|describe|desc|explain|with)\b`)
 
+// 无 WHERE 的全表 delete / update 单独判断：RE2 没有负向先行断言，拆成两步。
+var (
+	sqlDeleteOrUpdate = regexp.MustCompile(`(?i)^\s*(delete|update)\b`)
+	sqlHasWhere       = regexp.MustCompile(`(?i)\bwhere\b`)
+)
+
+// 写命令判定：动作本身没标 Write，但 payload 其实在改数据时（典型是 redis.cmd 透传），
+// 仍然要落到写闸门上，否则只读目标形同虚设。
+var writeByPayload = map[profile.Kind]*regexp.Regexp{
+	profile.KindMySQL: regexp.MustCompile(`(?i)^\s*(insert|update|delete|replace|truncate|drop|alter|create|grant|revoke|rename|load\s+data)\b`),
+	profile.KindRedis: regexp.MustCompile(`(?i)^(set|setex|setnx|psetex|getset|append|incr|incrby|decr|decrby|del|unlink|expire|pexpire|persist|rename|renamenx|move|copy|restore|hset|hdel|hincrby|lpush|rpush|lpop|rpop|lset|lrem|ltrim|sadd|srem|spop|smove|zadd|zrem|zincrby|xadd|xdel|xtrim|setbit|setrange|bitop|pfadd|pfmerge|getdel|flushall|flushdb)\b`),
+}
+
 // Decision 是一次检查的结果，用于记录层留痕。
 type Decision struct {
 	Allowed bool
@@ -44,7 +56,12 @@ type Decision struct {
 //   - action.Danger 或命中内置黑名单时，额外要求 allow_danger + --yes
 //   - target.Allow 非空时作为白名单，target.Deny 始终生效
 func Check(a *registry.Action, t *profile.Target, req *registry.Request, payload string) error {
-	if a.Write {
+	kind := profile.Kind("")
+	if t != nil {
+		kind = t.Kind
+	}
+	// 动作没标 Write，但 payload 本身在改数据（redis.cmd 透传、db.query 夹带写语句）时同样要过写闸门。
+	if a.Write || isWritePayload(kind, payload) {
 		if !req.Write {
 			return fmt.Errorf("%s 会修改数据：需要显式加 --write", a.ID())
 		}
@@ -84,7 +101,7 @@ func Check(a *registry.Action, t *profile.Target, req *registry.Request, payload
 		}
 	}
 
-	danger := a.Danger || matchDanger(t.Kind, payload)
+	danger := a.Danger || matchDanger(t.Kind, payload) || isFullTableWrite(t.Kind, payload)
 	if danger {
 		if !t.AllowDanger {
 			return fmt.Errorf("这是破坏性操作，目标 %q 未开启 allow_danger", t.Name)
@@ -94,6 +111,26 @@ func Check(a *registry.Action, t *profile.Target, req *registry.Request, payload
 		}
 	}
 	return nil
+}
+
+// isWritePayload 判断 payload 是否实际在写数据。
+func isWritePayload(k profile.Kind, payload string) bool {
+	if payload == "" {
+		return false
+	}
+	re, ok := writeByPayload[k]
+	if !ok {
+		return false
+	}
+	return re.MatchString(strings.TrimSpace(payload))
+}
+
+// isFullTableWrite 判断是不是没带 WHERE 的全表 delete / update。
+func isFullTableWrite(k profile.Kind, payload string) bool {
+	if k != profile.KindMySQL || payload == "" {
+		return false
+	}
+	return sqlDeleteOrUpdate.MatchString(payload) && !sqlHasWhere.MatchString(payload)
 }
 
 func matchDanger(k profile.Kind, payload string) bool {

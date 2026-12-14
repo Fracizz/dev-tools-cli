@@ -90,7 +90,18 @@ func toJSON(r *registry.Result) any {
 			}
 			rows = append(rows, m)
 		}
-		return map[string]any{"rows": rows, "count": len(rows)}
+		out := map[string]any{"rows": rows, "count": len(rows)}
+		// 表格之外的附加信息（截断提示、建表语句等）一并带上，别丢。
+		if r.Text != "" {
+			out["text"] = r.Text
+		}
+		if r.Data != nil {
+			out["data"] = r.Data
+		}
+		if r.Affected != 0 {
+			out["affected"] = r.Affected
+		}
+		return out
 	}
 	if r.Data != nil {
 		return r.Data
@@ -127,12 +138,16 @@ func writeTable(w io.Writer, r *registry.Result) error {
 			return err
 		}
 		fmt.Fprintf(w, "\n(%d 行)\n", len(r.Rows))
+		if r.Text != "" {
+			fmt.Fprintln(w, strings.TrimRight(r.Text, "\n"))
+		}
 		return nil
 	}
+	// Text 是给人看的摘要，Blob 是落盘的完整输出：有摘要就不要把全量再喷一遍，
+	// 完整内容通过 devx log show <id> --full 查看。
 	if r.Text != "" {
 		fmt.Fprintln(w, strings.TrimRight(r.Text, "\n"))
-	}
-	if len(r.Blob) > 0 {
+	} else if len(r.Blob) > 0 {
 		w.Write(r.Blob)
 	}
 	if r.Data != nil && r.Text == "" {

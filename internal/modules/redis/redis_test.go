@@ -123,7 +123,6 @@ func TestPayloadsViaDryRun(t *testing.T) {
 		want string
 	}{
 		{"redis.cmd", registry.Args{"args": []string{"HGETALL", "user:1"}}, "HGETALL user:1"},
-		{"redis.cmd", registry.Args{"args": []string{"FLUSHALL"}}, "FLUSHALL"},
 		{"redis.del", registry.Args{"keys": []string{"a", "b"}}, "DEL a b"},
 		{"redis.set", registry.Args{"key": "k", "value": "v"}, "SET k"},
 		{"redis.get", registry.Args{"key": "k"}, "GET k"},
@@ -163,16 +162,30 @@ func TestDangerGate(t *testing.T) {
 		t.Fatal("FLUSHALL 应被策略层拦截")
 	}
 
-	// 开启 allow_danger + --yes 后放行
+	// FLUSHALL 同时是写命令：策略层按 payload 判定，所以还要过写闸门
 	cfg.Targets[0].AllowDanger = true
 	if _, err := a.Execute(t.Context(), app.Call{ActionID: "redis.cmd", Target: "r",
-		Args: registry.Args{"args": []string{"FLUSHALL"}}, Yes: true, DryRun: true}); err != nil {
-		t.Fatalf("allow_danger+yes 后应放行：%v", err)
+		Args: registry.Args{"args": []string{"FLUSHALL"}}, Yes: true, DryRun: true}); err == nil {
+		t.Fatal("redis.cmd 透传写命令时，缺少 --write 应被拦截")
 	}
+
+	// 开齐 allow_write + allow_danger + --write + --yes 后放行
+	cfg.Targets[0].AllowWrite = true
+	if _, err := a.Execute(t.Context(), app.Call{ActionID: "redis.cmd", Target: "r",
+		Args: registry.Args{"args": []string{"FLUSHALL"}}, Write: true, Yes: true, DryRun: true}); err != nil {
+		t.Fatalf("四个条件齐备后应放行：%v", err)
+	}
+
+	// 带参数的 FLUSHALL ASYNC 同样要被黑名单命中（锚点不能用 $）
+	cfg.Targets[0].AllowDanger = false
+	if _, err := a.Execute(t.Context(), app.Call{ActionID: "redis.cmd", Target: "r",
+		Args: registry.Args{"args": []string{"FLUSHALL", "ASYNC"}}, Write: true, Yes: true, DryRun: true}); err == nil {
+		t.Fatal("FLUSHALL ASYNC 也应被内置黑名单拦住")
+	}
+	cfg.Targets[0].AllowDanger = true
 
 	// redis.del 本身是 Danger 动作
 	cfg.Targets[0].AllowDanger = false
-	cfg.Targets[0].AllowWrite = true
 	_, err = a.Execute(t.Context(), app.Call{ActionID: "redis.del", Target: "r",
 		Args: registry.Args{"keys": []string{"a"}}, Write: true, Yes: true, DryRun: true})
 	if err == nil {

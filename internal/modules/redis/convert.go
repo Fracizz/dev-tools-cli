@@ -128,4 +128,3 @@ func replyToResult(v any) *registry.Result {
 		return &registry.Result{Text: formatValue(t)}
 	}
 }
-

@@ -153,11 +153,14 @@ registry（动词 = 数据：参数 schema + 策略标签）
 早期开发中，接口可能变。路线：
 
 - [x] 内核：registry / profile / policy / record / 执行管道 / CLI 生成
-- [ ] 模块：mysql、redis、ssh、jenkins
-- [ ] MySQL over SSH 跳板
-- [ ] skill 引擎（YAML + 外部插件）
-- [ ] `devx mcp serve`
+- [x] 模块：mysql、redis、ssh、jenkins（共 26 个动词）
+- [x] MySQL / Redis 经 SSH 跳板，支持多级
+- [x] skill 引擎（YAML 编排）
+- [x] `devx mcp serve`（手写 JSON-RPC，零 SDK 依赖）
+- [ ] 外部 skill 插件协议（`devx-skill-<name>` + JSON stdio）
 - [ ] keyring 凭据、`devx doctor`
+- [ ] `devx log replay <id>`（只读动作重放）
+- [ ] PostgreSQL / Kubernetes 模块
 
 欢迎 issue 和 PR。模块是最容易贡献的部分：实现 `Register(a, r)` 把动词注册进 registry 即可，安全与留痕由管道统一负责。
 
