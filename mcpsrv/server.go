@@ -127,7 +127,7 @@ func (s *Server) tools() []map[string]any {
 				required = append(required, p.Name)
 			}
 		}
-		if act.Write {
+		if act.Write || act.MayWrite {
 			props["write"] = map[string]any{"type": "boolean", "default": false,
 				"description": "确认执行写操作；目标还需配置 allow_write: true"}
 		}

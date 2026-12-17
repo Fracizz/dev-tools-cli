@@ -66,6 +66,8 @@ $ devx db exec -t prod-ro "UPDATE orders SET status=1 WHERE id=1" --write
 错误：目标 "prod-ro" 是只读的：要放行请在 config.yaml 里给它设 allow_write: true
 ```
 
+`ssh exec` and `redis cmd` pass input straight through, so they are checked against a **read-only allowlist**: recognised read commands (`ls`, `grep`, `systemctl status`, `TTL`, `HGETALL`, …) run as is; everything else, including redirects, command substitution and variable expansion, is treated as a write. This guards against mistakes, it is not a sandbox — still restrict the target account itself.
+
 ## For AI agents
 
 Two ways in, identical capabilities:

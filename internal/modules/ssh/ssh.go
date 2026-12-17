@@ -31,13 +31,13 @@ func Register(a *app.App, r *registry.Registry) {
 
 	r.Register(&registry.Action{
 		Module: "ssh", Name: "exec",
-		Desc: "在远端执行一条命令，返回 stdout+stderr；非 0 退出码视为失败",
+		Desc: "在远端执行一条命令，返回 stdout+stderr；非 0 退出码视为失败。只读白名单外的命令需要 write",
 		Params: []registry.Param{
 			{Name: "command", Type: registry.TString, Required: true, Positional: true, Desc: "要执行的命令行"},
 			{Name: "timeout", Type: registry.TInt, Default: defaultExecTimeout, Desc: "超时秒数"},
 			{Name: "cwd", Type: registry.TString, Desc: "先 cd 到该目录再执行"},
 		},
-		NeedTarget: true, TargetKind: "ssh",
+		NeedTarget: true, TargetKind: "ssh", MayWrite: true,
 		Run: runExec,
 	})
 	r.Register(&registry.Action{

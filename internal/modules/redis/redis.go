@@ -40,7 +40,7 @@ func Register(a *app.App, r *registry.Registry) {
 	}
 
 	reg(&registry.Action{
-		Name: "cmd", Desc: "透传任意 Redis 命令（受策略层危险命令黑名单约束）",
+		Name: "cmd", Desc: "透传任意 Redis 命令；非只读命令需要 write，危险命令受黑名单约束", MayWrite: true,
 		Params: []registry.Param{
 			{Name: "args", Type: registry.TStringSlice, Required: true, Desc: "命令及参数，如 HGETALL user:1"},
 		},

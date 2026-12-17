@@ -205,12 +205,12 @@ func TestPayloads(t *testing.T) {
 
 func TestExecPayloadBlocksDanger(t *testing.T) {
 	reg := registry.New()
-	cfg := &profile.Config{Targets: []profile.Target{{Name: "box", Kind: profile.KindSSH, Host: "h", Port: 22, User: "u"}}}
+	cfg := &profile.Config{Targets: []profile.Target{{Name: "box", Kind: profile.KindSSH, Host: "h", Port: 22, User: "u", AllowWrite: true}}}
 	a := app.New(reg, cfg, nil, "test")
 	Register(a, reg)
 	// rm -rf 藏在 cwd 前缀之后也必须被内置黑名单拦住。
 	_, err := a.Execute(t.Context(), app.Call{ActionID: "ssh.exec", Target: "box",
-		Args: registry.Args{"command": "rm -rf build", "cwd": "/srv"}, DryRun: true})
+		Args: registry.Args{"command": "rm -rf build", "cwd": "/srv"}, Write: true, DryRun: true})
 	if err == nil {
 		t.Fatal("rm -rf 应被策略层拦截")
 	}

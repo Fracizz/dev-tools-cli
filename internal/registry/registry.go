@@ -47,6 +47,8 @@ type Action struct {
 
 	// Write 表示会改数据，受 profile 的 readonly 约束，需要 --write。
 	Write bool
+	// MayWrite 表示是否写数据取决于内容（透传动词），由策略层按 payload 判定。
+	MayWrite bool
 	// Danger 表示破坏性操作，额外需要 --yes。
 	Danger bool
 

@@ -61,8 +61,11 @@ func Check(a *registry.Action, t *profile.Target, req *registry.Request, payload
 		kind = t.Kind
 	}
 	// 动作没标 Write，但 payload 本身在改数据（redis.cmd 透传、db.query 夹带写语句）时同样要过写闸门。
-	if a.Write || isWritePayload(kind, payload) {
+	if passthrough := isWritePassthrough(a, payload); a.Write || passthrough || isWritePayload(kind, payload) {
 		if !req.Write {
+			if passthrough {
+				return fmt.Errorf("%s 的内容不在只读白名单内，按写操作处理：需要显式加 --write", a.ID())
+			}
 			return fmt.Errorf("%s 会修改数据：需要显式加 --write", a.ID())
 		}
 		if t != nil && !t.AllowWrite {
@@ -111,6 +114,17 @@ func Check(a *registry.Action, t *profile.Target, req *registry.Request, payload
 		}
 	}
 	return nil
+}
+
+// isWritePassthrough 判断透传动词（ssh.exec / redis.cmd）的内容是否需要按写操作处理。
+func isWritePassthrough(a *registry.Action, payload string) bool {
+	switch a.ID() {
+	case "ssh.exec":
+		return !isReadOnlyShell(payload)
+	case "redis.cmd":
+		return !isReadOnlyRedis(payload)
+	}
+	return false
 }
 
 // isWritePayload 判断 payload 是否实际在写数据。

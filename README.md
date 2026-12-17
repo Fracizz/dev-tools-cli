@@ -35,11 +35,11 @@ devx targets
 # 数据库：只读查询，自动表格渲染
 devx db query -t prod-ro "SELECT id,status FROM orders WHERE id=10086"
 devx db tables -t prod-ro
-devx db schema -t prod-ro --table orders
+devx db schema -t prod-ro orders
 
 # Redis
 devx redis get -t prod-cache "lock:order:10086"
-devx redis cmd -t prod-cache -- TTL "lock:order:10086"
+devx redis cmd -t prod-cache --args TTL,lock:order:10086
 
 # SSH
 devx ssh exec -t bastion "systemctl is-active nginx"
@@ -47,8 +47,8 @@ devx ssh push -t bastion ./deploy.sh /tmp/deploy.sh
 
 # Jenkins
 devx jenkins jobs -t ci
-devx jenkins build -t ci --job order-service --write
-devx jenkins log -t ci --job order-service --build last
+devx jenkins build -t ci order-service --write
+devx jenkins log -t ci order-service --tail 100
 
 # 查自己（或 agent）干过什么
 devx log search --since 24h --failed
@@ -65,6 +65,8 @@ $ devx db exec -t prod-ro "UPDATE orders SET status=1 WHERE id=1"
 $ devx db exec -t prod-ro "UPDATE orders SET status=1 WHERE id=1" --write
 错误：目标 "prod-ro" 是只读的：要放行请在 config.yaml 里给它设 allow_write: true
 ```
+
+`ssh exec` 与 `redis cmd` 是透传动词，按**只读白名单**判定：认得出是只读的命令（如 `ls`、`grep`、`systemctl status`、`TTL`、`HGETALL`）直接执行；其余命令，以及重定向、命令替换、变量展开等无法静态判定的写法，一律按写操作处理。它是防误操作的闸门，不是沙箱，目标账号的权限仍应收紧。
 
 ## 给 AI agent 用
 
@@ -99,7 +101,7 @@ params:
   order_id: { type: string, required: true }
 steps:
   - id: row
-    use: mysql.query
+    use: db.query
     target: prod-ro
     with:
       sql: "SELECT id,status,updated_at FROM orders WHERE id=?"
@@ -114,7 +116,7 @@ steps:
     target: ci
     with: { job: order-service }
 output: |
-  状态 {{.row.rows.0.status}} / 锁 {{.lock.text}} / 末次发布 {{.deploy.data.result}}
+  状态 {{.row.first.status}} / 锁 {{.lock.text}} / 末次发布 {{.deploy.data.result}}
 ```
 
 ```bash
