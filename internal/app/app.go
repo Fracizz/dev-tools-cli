@@ -79,7 +79,12 @@ func (a *App) Execute(ctx context.Context, c Call) (*registry.Result, error) {
 	if !ok {
 		return nil, fmt.Errorf("未知动作 %q，用 `devx describe` 看全部", c.ActionID)
 	}
+	return a.ExecuteAction(ctx, act, c)
+}
 
+// ExecuteAction 让未注册的动作走同一条管道。配置管理与同步用它：
+// 既要策略校验和留痕，又不能出现在 MCP 工具表里（否则 agent 可以给自己开写权限）。
+func (a *App) ExecuteAction(ctx context.Context, act *registry.Action, c Call) (*registry.Result, error) {
 	args, err := act.Validate(c.Args)
 	if err != nil {
 		return nil, err

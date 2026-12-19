@@ -1,4 +1,5 @@
-# dev-tools-cli 配置示例：复制到 ~/.dev-tools-cli/config.yaml 后按需修改。
+# dev-tools-cli 配置示例：复制到 ~/.dev-tools-cli/config.yaml 后按需修改，
+# 也可以用 devx targets add / set / rm 管理。
 # 凭据建议写成 env:NAME，由环境变量注入，不要把明文密码提交进仓库。
 
 record:
@@ -44,6 +45,12 @@ targets:
     user: bot
     token: env:JENKINS_TOKEN
     allow_write: true        # 允许触发构建
+
+  - name: git
+    kind: gitlab
+    url: https://gitlab.example.com
+    token: env:GITLAB_TOKEN  # 只查询用 read_api，触发流水线 / 建 MR 需要 api
+    # 可加 tunnel，经跳板机访问内网 GitLab
 
 skill_dirs:
   - ~/.dev-tools-cli/skills

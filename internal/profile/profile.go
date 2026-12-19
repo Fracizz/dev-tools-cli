@@ -1,5 +1,5 @@
 // Package profile 管理连接目标清单（~/.dev-tools-cli/config.yaml）。
-// 目标即「可连的东西」：一个 MySQL 实例、一个 Redis、一台机器、一个 Jenkins。
+// 目标即「可连的东西」：一个 MySQL 实例、一个 Redis、一台机器、一个 Jenkins、一个 GitLab。
 package profile
 
 import (
@@ -19,6 +19,7 @@ const (
 	KindRedis   Kind = "redis"
 	KindSSH     Kind = "ssh"
 	KindJenkins Kind = "jenkins"
+	KindGitLab  Kind = "gitlab"
 )
 
 // Target 一个连接目标。密码类字段支持 "env:NAME" 与 "keyring:SERVICE/USER" 前缀，
@@ -43,7 +44,7 @@ type Target struct {
 	KeyFile    string `yaml:"key_file,omitempty"`
 	Passphrase string `yaml:"passphrase,omitempty"`
 
-	// Jenkins
+	// Jenkins / GitLab
 	URL   string `yaml:"url,omitempty"`
 	Token string `yaml:"token,omitempty"`
 
@@ -124,7 +125,7 @@ func (c *Config) Find(name string) (*Target, error) {
 		names = append(names, t.Name)
 	}
 	if len(names) == 0 {
-		return nil, fmt.Errorf("未找到目标 %q，且配置里还没有任何目标：先编辑 %s", name, c.path)
+		return nil, fmt.Errorf("未找到目标 %q，且配置里还没有任何目标：用 `devx targets add` 添加，或编辑 %s", name, c.path)
 	}
 	return nil, fmt.Errorf("未找到目标 %q，已知目标：%s", name, strings.Join(names, ", "))
 }
@@ -156,6 +157,14 @@ func (t *Target) applyDefaults() {
 
 // Addr 返回 host:port。
 func (t *Target) Addr() string { return fmt.Sprintf("%s:%d", t.Host, t.Port) }
+
+// Endpoint 返回给人看的连接地址：按 URL 连接的类型返回 URL，其余返回 host:port。
+func (t *Target) Endpoint() string {
+	if t.usesURL() {
+		return RedactURL(t.URL)
+	}
+	return t.Addr()
+}
 
 // Secret 解析一个凭据字段：支持 env: 与明文，keyring: 留给后续实现。
 func Secret(v string) (string, error) {

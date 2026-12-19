@@ -4,7 +4,7 @@ package record
 
 import (
 	"context"
-	"crypto/sha256"
+	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -93,13 +93,10 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // Begin 在动作执行前生成记录 ID。
 func (s *Store) Begin() string {
-	b := make([]byte, 8)
-	now := time.Now().UnixNano()
-	for i := range b {
-		b[i] = byte(now >> (8 * i))
-	}
-	sum := sha256.Sum256(append(b, []byte(fmt.Sprint(os.Getpid()))...))
-	return hex.EncodeToString(sum[:6])
+	// 用随机数而不是时间戳：targets test 会并发写记录，同一时刻的时间戳会撞 ID。
+	b := make([]byte, 6)
+	_, _ = rand.Read(b) // crypto/rand.Read 自 Go 1.24 起不会返回错误
+	return hex.EncodeToString(b)
 }
 
 // Finish 写入一条记录。blob 非空时落盘到 blobs/<id>。

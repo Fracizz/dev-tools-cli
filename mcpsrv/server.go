@@ -90,7 +90,7 @@ func (s *Server) dispatch(ctx context.Context, req *request) (any, *rpcError) {
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "dev-tools-cli", "version": s.version},
-			"instructions": "运维工具箱：SSH / MySQL / Redis / Jenkins。所有调用默认只读，" +
+			"instructions": "运维工具箱：SSH / MySQL / Redis / Jenkins / GitLab。所有调用默认只读，" +
 				"写操作需要参数 write=true 且目标开启 allow_write；每次调用都会记入本地审计库。",
 		}, nil
 	case "ping":

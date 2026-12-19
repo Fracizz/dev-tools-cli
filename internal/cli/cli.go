@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Fracizz/dev-tools-cli/internal/app"
-	"github.com/Fracizz/dev-tools-cli/internal/profile"
 	"github.com/Fracizz/dev-tools-cli/internal/registry"
 	"github.com/Fracizz/dev-tools-cli/internal/render"
 )
@@ -32,9 +31,10 @@ func Build(a *app.App, version string) *cobra.Command {
 
 	root := &cobra.Command{
 		Use:   "devx",
-		Short: "dev-tools-cli：给人和 AI agent 共用的运维工具箱（SSH / MySQL / Redis / Jenkins，带操作留痕）",
+		Short: "dev-tools-cli：给人和 AI agent 共用的运维工具箱（SSH / MySQL / Redis / Jenkins / GitLab，带操作留痕）",
 		Long: `dev-tools-cli (devx) 把日常运维动作收进一个二进制：
-  · 连接目标统一在 ~/.dev-tools-cli/config.yaml 里声明
+  · 连接目标统一在 ~/.dev-tools-cli/config.yaml 里声明，用 devx targets 增删改查
+  · devx config export / import / sync 把配置迁移到另一台机器
   · 默认只读，写操作要 --write，破坏性操作要 --yes
   · 每次调用都记进本地 SQLite，可用 devx log 查询与重放
   · 同一套能力同时暴露为 CLI 子命令和 MCP 工具（devx mcp serve）`,
@@ -52,7 +52,7 @@ func Build(a *app.App, version string) *cobra.Command {
 	for _, mod := range a.Reg.Modules() {
 		root.AddCommand(moduleCmd(a, g, mod))
 	}
-	root.AddCommand(targetsCmd(a, g), describeCmd(a, g), LogCmd(a, g), SkillCmd(a, g), MCPCmd(a, version))
+	root.AddCommand(targetsCmd(a, g), configCmd(a, g), describeCmd(a, g), LogCmd(a, g), SkillCmd(a, g), MCPCmd(a, version))
 	return root
 }
 
@@ -150,36 +150,6 @@ func actionCmd(a *app.App, g *Global, act *registry.Action) *cobra.Command {
 		return render.Write(os.Stdout, f, res)
 	}
 	return c
-}
-
-func targetsCmd(a *app.App, g *Global) *cobra.Command {
-	return &cobra.Command{
-		Use:   "targets",
-		Short: "列出 config.yaml 里声明的连接目标",
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			res := &registry.Result{Columns: []string{"NAME", "KIND", "ADDR", "WRITE", "TUNNEL", "DESC"}}
-			for _, t := range a.Cfg.Targets {
-				addr := t.Addr()
-				if t.Kind == profile.KindJenkins {
-					addr = t.URL
-				}
-				w := "ro"
-				if t.AllowWrite {
-					w = "rw"
-				}
-				res.Rows = append(res.Rows, []any{t.Name, string(t.Kind), addr, w, t.Tunnel, t.Desc})
-			}
-			if len(res.Rows) == 0 {
-				fmt.Printf("还没有任何目标。编辑 %s，或跑 `devx targets --help` 看示例。\n", a.Cfg.Path())
-				return nil
-			}
-			f, err := render.Parse(g.Output)
-			if err != nil {
-				return err
-			}
-			return render.Write(os.Stdout, f, res)
-		},
-	}
 }
 
 func describeCmd(a *app.App, g *Global) *cobra.Command {

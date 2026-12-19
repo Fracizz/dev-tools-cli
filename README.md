@@ -1,6 +1,6 @@
 # dev-tools-cli (`devx`)
 
-> 给人和 AI agent 共用的运维工具箱：SSH / MySQL / Redis / Jenkins 收进一个二进制，**默认只读、全程留痕、同一套能力同时暴露为 CLI 与 MCP**。
+> 给人和 AI agent 共用的运维工具箱：SSH / MySQL / Redis / Jenkins / GitLab 收进一个二进制，**默认只读、全程留痕、同一套能力同时暴露为 CLI 与 MCP**。
 
 [English](./docs/README.en.md) · MIT License
 
@@ -22,12 +22,21 @@ go install github.com/Fracizz/dev-tools-cli/cmd/devx@latest
 
 ## 用
 
-先声明连接目标（参考 [docs/config.example.yaml](./docs/config.example.yaml)）：
+先添加连接目标：
 
 ```bash
-mkdir -p ~/.dev-tools-cli && cp docs/config.example.yaml ~/.dev-tools-cli/config.yaml
-devx targets
+devx targets add bastion --kind ssh --host 203.0.113.9 --user ops --key-file ~/.ssh/id_ed25519
+devx targets add prod-ro --kind mysql --host 10.0.0.12 --user reader --pass env:PROD_MYSQL_PASS --tunnel bastion
+devx targets add git --kind gitlab --url https://gitlab.example.com --token env:GITLAB_TOKEN
+
+devx targets                              # 列出
+devx targets show prod-ro                 # 详情，明文凭据显示为 ******
+devx targets set prod-ro --host 10.0.0.13 # 只改给出的字段，传空值表示清除
+devx targets test                         # 测试连通与认证
+devx targets rm prod-ro --yes
 ```
+
+凭据参数支持 `env:NAME` 引用，或用 `-` 从 stdin 读取。这些命令改的是 `~/.dev-tools-cli/config.yaml`，会保留注释并备份成 `.bak`；也可以照 [docs/config.example.yaml](./docs/config.example.yaml) 手写。它们只在 CLI 上提供，不会成为 MCP 工具。
 
 然后：
 
@@ -50,6 +59,13 @@ devx jenkins jobs -t ci
 devx jenkins build -t ci order-service --write
 devx jenkins log -t ci order-service --tail 100
 
+# GitLab
+devx gitlab mrs -t git group/app
+devx gitlab pipeline -t git group/app --ref main        # 最新流水线及作业 ID
+devx gitlab job_log -t git group/app 12345 --tail 100
+devx gitlab run_pipeline -t git group/app --ref main --wait --write
+devx gitlab create_mr -t git group/app --source_branch feat --title "新功能" --write
+
 # 查自己（或 agent）干过什么
 devx log search --since 24h --failed
 devx log show 3f2a91 --full
@@ -67,6 +83,25 @@ $ devx db exec -t prod-ro "UPDATE orders SET status=1 WHERE id=1" --write
 ```
 
 `ssh exec` 与 `redis cmd` 是透传动词，按**只读白名单**判定：认得出是只读的命令（如 `ls`、`grep`、`systemctl status`、`TTL`、`HGETALL`）直接执行；其余命令，以及重定向、命令替换、变量展开等无法静态判定的写法，一律按写操作处理。它是防误操作的闸门，不是沙箱，目标账号的权限仍应收紧。
+
+## 迁移到另一台机器
+
+```bash
+# 经 SSH 直接合并进对方配置；对方只需开启 SFTP，不需要装 devx
+devx config sync -t bastion --dry-run
+devx config sync -t bastion --write        # 该目标要有 allow_write
+
+# 或者走文件
+devx config export -f devx.yaml
+devx config import devx.yaml --dry-run
+devx config import devx.yaml
+```
+
+- 可以在后面写目标名只迁移一部分，依赖的跳板会自动带上；`--skills` 连同 `skills/` 目录一起迁移
+- 同名但内容不同的目标默认跳过，`--overwrite` 才覆盖；地址和账号没变时沿用对方已有的凭据与写权限
+- `allow_write` / `allow_danger` 默认不带过去，要沿用加 `--keep-permissions`
+- 明文凭据默认不带。`export --with-secrets --passphrase env:NAME` 会加密写进文件；`sync --with-secrets` 经 SSH 传输，在对方配置里以明文保存
+- 环境变量的值和 SSH 私钥文件始终不迁移，缺少的会列出来
 
 ## 给 AI agent 用
 
@@ -146,7 +181,8 @@ registry（动词 = 数据：参数 schema + 策略标签）
 | `internal/policy` | 只读闸门、内置危险操作黑名单、目标级 allow/deny |
 | `internal/record` | SQLite 操作记录、大输出落盘、检索与聚合 |
 | `internal/app` | 执行管道 |
-| `internal/modules/*` | mysql / redis / ssh / jenkins 的原子动词 |
+| `internal/modules/*` | mysql / redis / ssh / jenkins / gitlab 的原子动词 |
+| `internal/transfer` | 配置的导出、加密、合并与同步 |
 | `internal/skill` | YAML 编排引擎与外部插件协议 |
 | `mcpsrv` | registry → MCP 工具 |
 
@@ -155,7 +191,8 @@ registry（动词 = 数据：参数 schema + 策略标签）
 早期开发中，接口可能变。路线：
 
 - [x] 内核：registry / profile / policy / record / 执行管道 / CLI 生成
-- [x] 模块：mysql、redis、ssh、jenkins（共 26 个动词）
+- [x] 模块：mysql、redis、ssh、jenkins、gitlab（共 35 个动词）
+- [x] 目标增删改查、配置导出 / 导入 / SSH 同步
 - [x] MySQL / Redis 经 SSH 跳板，支持多级
 - [x] skill 引擎（YAML 编排）
 - [x] `devx mcp serve`（手写 JSON-RPC，零 SDK 依赖）

@@ -4,6 +4,7 @@ package modules
 
 import (
 	"github.com/Fracizz/dev-tools-cli/internal/app"
+	"github.com/Fracizz/dev-tools-cli/internal/modules/gitlab"
 	"github.com/Fracizz/dev-tools-cli/internal/modules/jenkins"
 	"github.com/Fracizz/dev-tools-cli/internal/modules/mysql"
 	"github.com/Fracizz/dev-tools-cli/internal/modules/redis"
@@ -14,6 +15,7 @@ import (
 // RegisterAll 注册全部内置模块。各模块在自己的包里实现 Register(a, r)：
 // 把动词放进 registry，并为自己的目标类型登记连接解析器。
 func RegisterAll(a *app.App, r *registry.Registry) {
+	gitlab.Register(a, r)
 	jenkins.Register(a, r)
 	mysql.Register(a, r)
 	redis.Register(a, r)

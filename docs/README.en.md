@@ -1,6 +1,6 @@
 # dev-tools-cli (`devx`)
 
-> One ops toolbox for humans and AI agents: SSH / MySQL / Redis / Jenkins in a single binary — **read-only by default, every call recorded, the same capabilities exposed as both a CLI and an MCP server**.
+> One ops toolbox for humans and AI agents: SSH / MySQL / Redis / Jenkins / GitLab in a single binary — **read-only by default, every call recorded, the same capabilities exposed as both a CLI and an MCP server**.
 
 [中文](../README.md) · MIT License
 
@@ -22,12 +22,21 @@ Or grab a binary from [Releases](https://github.com/Fracizz/dev-tools-cli/releas
 
 ## Use
 
-Declare your connection targets first (see [config.example.yaml](./config.example.yaml)):
+Add your connection targets first:
 
 ```bash
-mkdir -p ~/.dev-tools-cli && cp docs/config.example.yaml ~/.dev-tools-cli/config.yaml
-devx targets
+devx targets add bastion --kind ssh --host 203.0.113.9 --user ops --key-file ~/.ssh/id_ed25519
+devx targets add prod-ro --kind mysql --host 10.0.0.12 --user reader --pass env:PROD_MYSQL_PASS --tunnel bastion
+devx targets add git --kind gitlab --url https://gitlab.example.com --token env:GITLAB_TOKEN
+
+devx targets                              # list
+devx targets show prod-ro                 # details; plaintext credentials are masked
+devx targets set prod-ro --host 10.0.0.13 # changes only the given fields; an empty value clears one
+devx targets test                         # check connectivity and authentication
+devx targets rm prod-ro --yes
 ```
+
+Credential flags accept an `env:NAME` reference, or `-` to read from stdin. These commands edit `~/.dev-tools-cli/config.yaml`, keeping comments and saving a `.bak`; you can also write it by hand from [config.example.yaml](./config.example.yaml). They are CLI-only and never appear as MCP tools.
 
 Then:
 
@@ -50,6 +59,13 @@ devx jenkins jobs -t ci
 devx jenkins build -t ci order-service --write
 devx jenkins log -t ci order-service --tail 100
 
+# GitLab
+devx gitlab mrs -t git group/app
+devx gitlab pipeline -t git group/app --ref main        # latest pipeline with job IDs
+devx gitlab job_log -t git group/app 12345 --tail 100
+devx gitlab run_pipeline -t git group/app --ref main --wait --write
+devx gitlab create_mr -t git group/app --source_branch feat --title "New feature" --write
+
 # Audit what you (or an agent) did
 devx log search --since 24h --failed
 devx log show 3f2a91 --full
@@ -67,6 +83,25 @@ $ devx db exec -t prod-ro "UPDATE orders SET status=1 WHERE id=1" --write
 ```
 
 `ssh exec` and `redis cmd` pass input straight through, so they are checked against a **read-only allowlist**: recognised read commands (`ls`, `grep`, `systemctl status`, `TTL`, `HGETALL`, …) run as is; everything else, including redirects, command substitution and variable expansion, is treated as a write. This guards against mistakes, it is not a sandbox — still restrict the target account itself.
+
+## Moving to another machine
+
+```bash
+# Merge straight into the other machine's config over SSH; it needs SFTP, not devx
+devx config sync -t bastion --dry-run
+devx config sync -t bastion --write        # the target must have allow_write
+
+# Or go through a file
+devx config export -f devx.yaml
+devx config import devx.yaml --dry-run
+devx config import devx.yaml
+```
+
+- List target names to move only some of them; the jump hosts they need are included automatically. `--skills` also moves the `skills/` directory
+- Targets with the same name but different content are skipped unless you pass `--overwrite`. If the address and account are unchanged, the receiver keeps its own credentials and write permissions
+- `allow_write` / `allow_danger` are not carried over unless you pass `--keep-permissions`
+- Plaintext credentials are left out by default. `export --with-secrets --passphrase env:NAME` encrypts them into the file; `sync --with-secrets` sends them over SSH and stores them in plaintext in the receiver's config
+- Environment variable values and SSH private key files are never moved; missing ones are listed
 
 ## For AI agents
 
@@ -132,7 +167,8 @@ Pipeline shared by all three surfaces:
 | `internal/policy` | read-only gate, built-in danger lists, per-target allow/deny |
 | `internal/record` | SQLite audit trail, large-output spill, search and stats |
 | `internal/app` | execution pipeline |
-| `internal/modules/*` | atomic verbs for mysql / redis / ssh / jenkins |
+| `internal/modules/*` | atomic verbs for mysql / redis / ssh / jenkins / gitlab |
+| `internal/transfer` | config export, encryption, merge and sync |
 | `internal/skill` | YAML orchestration engine and external plugin protocol |
 | `mcpsrv` | registry → MCP tools |
 
@@ -142,7 +178,8 @@ Early development; interfaces may change. Roadmap:
 
 - [x] Core: registry / profile / policy / record / pipeline / CLI generation
 - [x] Skill engine, MCP stdio server
-- [x] Modules: mysql, redis, ssh, jenkins (26 verbs)
+- [x] Modules: mysql, redis, ssh, jenkins, gitlab (35 verbs)
+- [x] Target management, config export / import / SSH sync
 - [x] MySQL and Redis over an SSH jump host, multi-hop
 - [ ] External skill plugin protocol (`devx-skill-<name>` over JSON stdio)
 - [ ] Keyring credentials, `devx doctor`

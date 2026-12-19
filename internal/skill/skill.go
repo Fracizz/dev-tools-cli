@@ -87,6 +87,11 @@ func loadFile(path string) (*Pack, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取 skill %s：%w", path, err)
 	}
+	return Parse(b, path)
+}
+
+// Parse 解析并校验一个 skill 包；path 只用于报错与推导默认名字。
+func Parse(b []byte, path string) (*Pack, error) {
 	var p Pack
 	if err := yaml.Unmarshal(b, &p); err != nil {
 		return nil, fmt.Errorf("解析 skill %s：%w", path, err)
