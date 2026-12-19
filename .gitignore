@@ -1,7 +1,7 @@
 /dist/
 /bin/
-devx
-devx.exe
+/devx
+/devx.exe
 *.exe
 *.test
 *.out
