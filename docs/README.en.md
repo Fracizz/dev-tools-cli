@@ -108,7 +108,7 @@ devx config import devx.yaml
 Two ways in, identical capabilities:
 
 ```bash
-devx mcp serve          # MCP over stdio — the registry maps straight to the tool list
+devx mcp serve          # MCP over stdio — the registry maps straight to the tool list, plus one tool per skill
 devx describe -o json   # or let the agent learn the CLI and call it with -o json
 ```
 
@@ -145,6 +145,12 @@ devx skill run check-order-stuck --order_id 10086
 devx skill list -o json     # agents use this to discover available tasks
 ```
 
+`devx mcp serve` exposes each skill as a `skill_<name>` tool:
+
+- Names may only contain letters, digits, `_` and `-` (58 characters at most), and parameters cannot be called `write` / `yes`. Anything else is skipped, with the reason on stderr
+- If a skill has steps declaring `write: true` / `yes: true`, the caller must also pass `write=true` / `yes=true`; otherwise no step runs. The target's `allow_write` / `allow_danger` still apply
+- Restart the MCP server after changing the YAML
+
 Skills run through the same pipeline, so every step is policy-checked and recorded. For extensions in another language, drop a `devx-skill-<name>` executable on `PATH` that speaks JSON over stdin/stdout.
 
 ## Architecture
@@ -170,7 +176,7 @@ Pipeline shared by all three surfaces:
 | `internal/modules/*` | atomic verbs for mysql / redis / ssh / jenkins / gitlab |
 | `internal/transfer` | config export, encryption, merge and sync |
 | `internal/skill` | YAML orchestration engine and external plugin protocol |
-| `mcpsrv` | registry → MCP tools |
+| `mcpsrv` | registry and skills → MCP tools |
 
 ## Status
 

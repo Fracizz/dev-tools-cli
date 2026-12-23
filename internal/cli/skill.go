@@ -16,11 +16,15 @@ import (
 	"github.com/Fracizz/dev-tools-cli/internal/skill"
 )
 
+// skillDirs 返回 skill 搜索目录，CLI 与 MCP 共用，保证两边看到的任务一致。
+func skillDirs(a *app.App) []string {
+	return append([]string{filepath.Join(profile.Home(), "skills")}, a.Cfg.SkillDirs...)
+}
+
 // SkillCmd 构造 `devx skill` 子树。skill 包在启动时加载：
 // 加载失败不会让整个 CLI 不可用，只会在使用 skill 时报错。
 func SkillCmd(a *app.App, g *Global) *cobra.Command {
-	dirs := append([]string{filepath.Join(profile.Home(), "skills")}, a.Cfg.SkillDirs...)
-	packs, loadErr := skill.Load(dirs)
+	packs, loadErr := skill.Load(skillDirs(a))
 
 	c := &cobra.Command{
 		Use:   "skill",

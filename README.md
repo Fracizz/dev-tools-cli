@@ -108,7 +108,7 @@ devx config import devx.yaml
 两种接法，能力完全一致：
 
 ```bash
-# 1) MCP（推荐）：registry 直接映射成工具表
+# 1) MCP（推荐）：registry 直接映射成工具表，skill 一并暴露
 devx mcp serve
 
 # 2) 纯 CLI：让 agent 先自学再调用
@@ -159,6 +159,12 @@ devx skill run check-order-stuck --order_id 10086
 devx skill list -o json      # agent 用这个发现可用任务
 ```
 
+`devx mcp serve` 会把每个 skill 暴露成 `skill_<名称>` 工具，agent 可以直接调用整件事，不用自己逐步拼装：
+
+- 名称只能含字母、数字、`_`、`-`，不超过 58 个字符；参数不能叫 `write` / `yes`。不符合的会跳过，并在 stderr 说明原因
+- 步骤里声明了 `write: true` / `yes: true` 的 skill，调用方还要自己传 `write=true` / `yes=true`，否则一步都不执行；目标的 `allow_write` / `allow_danger` 照常生效
+- 增改 YAML 后需重启 MCP 服务
+
 skill 同样走完整管道：每一步都受策略约束、都会留痕。需要别的语言写扩展，就放一个 `devx-skill-<name>` 可执行文件到 PATH，用 JSON stdin/stdout 通信。
 
 ## 架构
@@ -184,7 +190,7 @@ registry（动词 = 数据：参数 schema + 策略标签）
 | `internal/modules/*` | mysql / redis / ssh / jenkins / gitlab 的原子动词 |
 | `internal/transfer` | 配置的导出、加密、合并与同步 |
 | `internal/skill` | YAML 编排引擎与外部插件协议 |
-| `mcpsrv` | registry → MCP 工具 |
+| `mcpsrv` | registry 与 skill → MCP 工具 |
 
 ## 状态
 

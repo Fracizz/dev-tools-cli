@@ -13,6 +13,7 @@ import (
 	"github.com/Fracizz/dev-tools-cli/internal/app"
 	"github.com/Fracizz/dev-tools-cli/internal/registry"
 	"github.com/Fracizz/dev-tools-cli/internal/render"
+	"github.com/Fracizz/dev-tools-cli/internal/skill"
 )
 
 // protocolVersion 是本服务声明支持的 MCP 协议版本。
@@ -41,10 +42,19 @@ type rpcError struct {
 type Server struct {
 	app     *app.App
 	version string
+	skills  []skillTool
 }
 
-// New 构造服务。
-func New(a *app.App, version string) *Server { return &Server{app: a, version: version} }
+// New 构造服务。packs 里的 skill 以 skill_<名称> 的形式与原子动词一起暴露；
+// 无法暴露的 skill 会被跳过，原因见返回的 skipped，由调用方提示用户。
+func New(a *app.App, version string, packs map[string]*skill.Pack) (s *Server, skipped []string) {
+	s = &Server{app: a, version: version}
+	s.skills, skipped = skillTools(packs, a.Reg)
+	return s, skipped
+}
+
+// ToolCount 返回暴露的工具总数。
+func (s *Server) ToolCount() int { return len(s.app.Reg.All()) + len(s.skills) }
 
 // Serve 读 stdin 的 JSON-RPC 请求，写 stdout 的响应，直到 EOF 或 ctx 取消。
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
@@ -91,7 +101,8 @@ func (s *Server) dispatch(ctx context.Context, req *request) (any, *rpcError) {
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "dev-tools-cli", "version": s.version},
 			"instructions": "运维工具箱：SSH / MySQL / Redis / Jenkins / GitLab。所有调用默认只读，" +
-				"写操作需要参数 write=true 且目标开启 allow_write；每次调用都会记入本地审计库。",
+				"写操作需要参数 write=true 且目标开启 allow_write；每次调用都会记入本地审计库。" +
+				"skill_ 开头的工具是编排好的业务任务，有合适的就优先用它，不必自己逐步拼装。",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -151,6 +162,9 @@ func (s *Server) tools() []map[string]any {
 			"name": toolName(act.ID()), "description": desc, "inputSchema": schema,
 		})
 	}
+	for _, t := range s.skills {
+		out = append(out, t.schema())
+	}
 	return out
 }
 
@@ -180,6 +194,12 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *rpcError)
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, &rpcError{Code: -32602, Message: "参数解析失败：" + err.Error()}
+	}
+	for _, t := range s.skills {
+		if t.name == in.Name {
+			res, err := t.call(ctx, s.app, raw)
+			return toolResult(res, err), nil
+		}
 	}
 
 	var act *registry.Action
@@ -215,20 +235,23 @@ func (s *Server) call(ctx context.Context, raw json.RawMessage) (any, *rpcError)
 		}
 	}
 
-	res, err := s.app.Execute(ctx, call)
+	return toolResult(s.app.Execute(ctx, call)), nil
+}
+
+// toolResult 把执行结果包装成 MCP 工具结果。
+func toolResult(res *registry.Result, err error) map[string]any {
 	if err != nil {
 		// 工具级错误按 MCP 约定放进结果里，让模型能读到并自行纠正。
 		return map[string]any{
 			"content": []map[string]any{{"type": "text", "text": "错误：" + err.Error()}},
 			"isError": true,
-		}, nil
+		}
 	}
-
 	payload, _ := json.MarshalIndent(render.AsMap(res), "", "  ")
 	return map[string]any{
 		"content":           []map[string]any{{"type": "text", "text": string(payload)}},
 		"structuredContent": render.AsMap(res),
-	}, nil
+	}
 }
 
 func truthy(v any) bool {
