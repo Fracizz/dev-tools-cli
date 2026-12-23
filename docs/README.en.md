@@ -52,7 +52,7 @@ devx redis cmd -t prod-cache --args TTL,lock:order:10086
 
 # SSH
 devx ssh exec -t bastion "systemctl is-active nginx"
-devx ssh push -t bastion ./deploy.sh /tmp/deploy.sh
+devx ssh push -t bastion ./deploy.sh /tmp/deploy.sh --write
 
 # Jenkins
 devx jenkins jobs -t ci
@@ -109,7 +109,7 @@ Two ways in, identical capabilities:
 
 ```bash
 devx mcp serve          # MCP over stdio — the registry maps straight to the tool list, plus one tool per skill
-devx describe -o json   # or let the agent learn the CLI and call it with -o json
+devx describe gitlab     # or let the agent look up one module (or action) and call the CLI
 ```
 
 MCP client config (Claude Code / Codex / Cursor):
@@ -145,13 +145,22 @@ devx skill run check-order-stuck --order_id 10086
 devx skill list -o json     # agents use this to discover available tasks
 ```
 
+Agents do not need whole logs. Steps can be conditional and output can keep only the lines that matter:
+
+- `when`: a condition template; the step is skipped if it renders empty or `false`
+- `continue_on_error: true`: a failure does not stop the skill; the reason goes into the step's `.error` and `.text`
+- Text functions: `errors 60` (error lines with context, about 60 lines), `grep "regex"`, `tail 20`, e.g. `{{.log.text | errors 60}}`
+- If `output` is set, only that is returned, without intermediate results
+
+[examples/skills](../examples/skills) has ready-to-copy `jenkins-diagnose`, `gitlab-diagnose` and `host-check`; [agent-skill](../agent-skill) holds the skill instructions for Claude Code / Codex / Cursor.
+
 `devx mcp serve` exposes each skill as a `skill_<name>` tool:
 
 - Names may only contain letters, digits, `_` and `-` (58 characters at most), and parameters cannot be called `write` / `yes`. Anything else is skipped, with the reason on stderr
 - If a skill has steps declaring `write: true` / `yes: true`, the caller must also pass `write=true` / `yes=true`; otherwise no step runs. The target's `allow_write` / `allow_danger` still apply
 - Restart the MCP server after changing the YAML
 
-Skills run through the same pipeline, so every step is policy-checked and recorded. For extensions in another language, drop a `devx-skill-<name>` executable on `PATH` that speaks JSON over stdin/stdout.
+Skills run through the same pipeline, so every step is policy-checked and recorded. An external plugin protocol for extensions in other languages is on the roadmap and not implemented yet.
 
 ## Architecture
 
@@ -175,7 +184,7 @@ Pipeline shared by all three surfaces:
 | `internal/app` | execution pipeline |
 | `internal/modules/*` | atomic verbs for mysql / redis / ssh / jenkins / gitlab |
 | `internal/transfer` | config export, encryption, merge and sync |
-| `internal/skill` | YAML orchestration engine and external plugin protocol |
+| `internal/skill` | YAML orchestration engine |
 | `mcpsrv` | registry and skills → MCP tools |
 
 ## Status

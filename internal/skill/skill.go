@@ -32,6 +32,8 @@ type Step struct {
 	Use    string         `yaml:"use"`    // 动作 ID，如 mysql.query
 	Target string         `yaml:"target"` // 连接目标名，支持模板
 	With   map[string]any `yaml:"with"`   // 传给动作的参数，值支持模板
+	// When 是条件模板：渲染结果为空或 false 时跳过这一步。
+	When string `yaml:"when,omitempty"`
 	// Write / Yes 让 skill 显式声明自己需要的权限，仍受目标 allow_write 约束。
 	Write bool `yaml:"write,omitempty"`
 	Yes   bool `yaml:"yes,omitempty"`
@@ -132,6 +134,8 @@ func (p *Pack) Validate(in map[string]string) (map[string]any, error) {
 			if spec.Required {
 				return nil, fmt.Errorf("skill %s 缺少必填参数 --%s", p.Name, name)
 			}
+			// 可选参数未传时置空，模板里才不会渲染成 <no value>。
+			out[name] = ""
 			continue
 		}
 		out[name] = v
@@ -153,7 +157,17 @@ func (p *Pack) Run(ctx context.Context, a *app.App, params map[string]any) (*reg
 	}
 
 	for _, s := range p.Steps {
-		target, err := renderString(s.Target, tctx)
+		if s.When != "" {
+			cond, err := renderString(s.When, tctx)
+			if err != nil {
+				return nil, fmt.Errorf("skill %s 步骤 %s 的 when 模板有误：%w", p.Name, s.ID, err)
+			}
+			if cond = strings.TrimSpace(cond); cond == "" || cond == "false" {
+				tctx[s.ID] = map[string]any{"skipped": true, "text": ""}
+				continue
+			}
+		}
+		target, err := renderInput(s.Target, tctx)
 		if err != nil {
 			return nil, fmt.Errorf("skill %s 步骤 %s 的 target 模板有误：%w", p.Name, s.ID, err)
 		}
@@ -170,7 +184,8 @@ func (p *Pack) Run(ctx context.Context, a *app.App, params map[string]any) (*reg
 			if !s.ContinueOnError {
 				return nil, fmt.Errorf("skill %s 在步骤 %s（%s）失败：%w", p.Name, s.ID, s.Use, err)
 			}
-			tctx[s.ID] = map[string]any{"error": err.Error()}
+			// text 也写上原因，output 直接引用时能看到失败而不是 <no value>。
+			tctx[s.ID] = map[string]any{"error": err.Error(), "text": "失败：" + err.Error()}
 			continue
 		}
 		tctx[s.ID] = render.AsMap(res)
@@ -183,7 +198,8 @@ func (p *Pack) Run(ctx context.Context, a *app.App, params map[string]any) (*reg
 	if err != nil {
 		return nil, fmt.Errorf("skill %s 的 output 模板有误：%w", p.Name, err)
 	}
-	return &registry.Result{Text: text, Data: tctx}, nil
+	// 有 output 就只返回它：中间结果可能是几千行日志，明细可用 devx log search 查到。
+	return &registry.Result{Text: text}, nil
 }
 
 func renderArgs(with map[string]any, tctx map[string]any) (registry.Args, error) {
@@ -201,11 +217,11 @@ func renderArgs(with map[string]any, tctx map[string]any) (registry.Args, error)
 func renderValue(v any, tctx map[string]any) (any, error) {
 	switch t := v.(type) {
 	case string:
-		return renderString(t, tctx)
+		return renderInput(t, tctx)
 	case []any:
 		out := make([]string, 0, len(t))
 		for _, e := range t {
-			s, err := renderString(fmt.Sprint(e), tctx)
+			s, err := renderInput(fmt.Sprint(e), tctx)
 			if err != nil {
 				return nil, err
 			}
@@ -217,12 +233,22 @@ func renderValue(v any, tctx map[string]any) (any, error) {
 	}
 }
 
+// renderInput 渲染要传给动作的值。引用了不存在的键时报错，
+// 不能把 <no value> 当成真实内容拿去执行。
+func renderInput(s string, tctx map[string]any) (string, error) {
+	out, err := renderString(s, tctx)
+	if err == nil && strings.Contains(out, "<no value>") && !strings.Contains(s, "<no value>") {
+		return "", fmt.Errorf("%q 引用了不存在的值", s)
+	}
+	return out, err
+}
+
 // renderString 渲染单个模板字符串；不含 {{ 时原样返回，省去解析开销。
 func renderString(s string, tctx map[string]any) (string, error) {
 	if !strings.Contains(s, "{{") {
 		return s, nil
 	}
-	tpl, err := template.New("s").Option("missingkey=zero").Parse(s)
+	tpl, err := template.New("s").Funcs(funcs).Option("missingkey=zero").Parse(s)
 	if err != nil {
 		return "", err
 	}

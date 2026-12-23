@@ -1,0 +1,26 @@
+# 一条只读命令查完主机与容器，只列异常项；某一项后面是空的就表示没有异常。
+name: host-check
+description: 主机健康检查：负载、内存、磁盘、失败的服务、异常容器
+
+params:
+  target: { type: string, required: true, desc: SSH 目标名 }
+
+steps:
+  - id: c
+    use: ssh.exec
+    target: "{{.target}}"
+    with:
+      timeout: 60
+      # 模板里的 {{"{{"}} 会输出字面的双花括号，留给 docker --format 使用。
+      command: >-
+        echo "[负载 / CPU 核数]"; uptime; nproc;
+        echo "[内存 MB]"; free -m;
+        echo "[磁盘使用率 >=80%]"; df -hP -x tmpfs -x devtmpfs -x overlay -x squashfs | grep -E " (8[0-9]|9[0-9]|100)% ";
+        echo "[失败的服务]"; systemctl list-units --state=failed --plain --no-legend --no-pager | cut -d" " -f1 | head -20;
+        echo "[运行中的容器数]"; docker ps -q | wc -l;
+        echo "[不健康 / 反复重启的容器]"; docker ps --filter health=unhealthy --format "{{"{{.Names}} {{.Status}}"}}";
+        docker ps -a --filter status=restarting --filter status=dead --format "{{"{{.Names}} {{.Status}}"}}";
+        echo "[异常退出的容器，最近 5 个]"; docker ps -a --filter status=exited --format "{{"{{.Names}} {{.Status}}"}}" | grep -v "Exited (0)" | head -5;
+        echo "[完]"
+
+output: "{{.c.text}}"

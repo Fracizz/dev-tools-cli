@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -197,6 +198,10 @@ func (a *Action) Validate(in Args) (Args, error) {
 	for _, p := range a.Params {
 		v, present := in[p.Name]
 		if present && !isEmpty(v) {
+			v, err := coerce(p, v)
+			if err != nil {
+				return nil, fmt.Errorf("参数 %q（%s）：%w", p.Name, a.ID(), err)
+			}
 			out[p.Name] = v
 			continue
 		}
@@ -209,6 +214,30 @@ func (a *Action) Validate(in Args) (Args, error) {
 		}
 	}
 	return out, nil
+}
+
+// coerce 把字符串形式的数字与布尔值转成声明的类型。YAML 编排里的模板渲染结果都是字符串，
+// 不转的话 Int / Bool 会静默读成零值（例如 wait: "true" 变成不等待）。
+func coerce(p Param, v any) (any, error) {
+	s, ok := v.(string)
+	if !ok {
+		return v, nil
+	}
+	switch p.Type {
+	case TInt:
+		n, err := strconv.Atoi(strings.TrimSpace(s))
+		if err != nil {
+			return nil, fmt.Errorf("应为整数，收到 %q", s)
+		}
+		return n, nil
+	case TBool:
+		b, err := strconv.ParseBool(strings.TrimSpace(s))
+		if err != nil {
+			return nil, fmt.Errorf("应为 true 或 false，收到 %q", s)
+		}
+		return b, nil
+	}
+	return v, nil
 }
 
 func (a *Action) paramNames() []string {

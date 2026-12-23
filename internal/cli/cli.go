@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -154,8 +155,9 @@ func actionCmd(a *app.App, g *Global, act *registry.Action) *cobra.Command {
 
 func describeCmd(a *app.App, g *Global) *cobra.Command {
 	return &cobra.Command{
-		Use:   "describe [action-id]",
-		Short: "导出全部动作及其参数（给 AI agent 自学用，配 -o json）",
+		Use:   "describe [模块|动作ID]",
+		Short: "列出动作；给出模块或动作 ID（如 gitlab、db.query）时附带参数",
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			type paramDoc struct {
 				Name     string `json:"name"`
@@ -175,7 +177,7 @@ func describeCmd(a *app.App, g *Global) *cobra.Command {
 			}
 			var docs []actionDoc
 			for _, act := range a.Reg.All() {
-				if len(args) > 0 && act.ID() != args[0] {
+				if len(args) > 0 && act.ID() != args[0] && act.Module != args[0] {
 					continue
 				}
 				d := actionDoc{ID: act.ID(), Desc: act.Desc, NeedTarget: act.NeedTarget,
@@ -187,6 +189,15 @@ func describeCmd(a *app.App, g *Global) *cobra.Command {
 			}
 			if len(docs) == 0 {
 				return fmt.Errorf("没有匹配的动作")
+			}
+			if strings.ToLower(g.Output) == "table" && len(args) > 0 {
+				for _, d := range docs {
+					act, _ := a.Reg.Lookup(d.ID)
+					if _, err := io.WriteString(os.Stdout, usage(act)); err != nil {
+						return err
+					}
+				}
+				return nil
 			}
 			if strings.ToLower(g.Output) == "table" {
 				res := &registry.Result{Columns: []string{"ACTION", "W", "D", "TARGET", "DESC"}}
@@ -206,6 +217,40 @@ func describeCmd(a *app.App, g *Global) *cobra.Command {
 			return enc.Encode(docs)
 		},
 	}
+}
+
+// usage 生成一个动作的紧凑用法：一行命令，加上每个参数一行说明。
+func usage(act *registry.Action) string {
+	var b, params strings.Builder
+	fmt.Fprintf(&b, "devx %s %s", act.Module, act.Name)
+	if act.NeedTarget {
+		fmt.Fprintf(&b, " -t <%s>", act.TargetKind)
+	}
+	for _, p := range act.Params {
+		name := "--" + p.Name
+		if p.Positional {
+			name = "<" + p.Name + ">"
+			b.WriteString(" " + name)
+		}
+		fmt.Fprintf(&params, "  %s %s", name, p.Type)
+		if p.Required {
+			params.WriteString(" 必填")
+		}
+		if d := fmt.Sprint(p.Default); p.Default != nil && d != "" && d != "false" {
+			params.WriteString(" 默认 " + d)
+		}
+		params.WriteString("：" + p.Desc + "\n")
+	}
+	switch {
+	case act.Write:
+		b.WriteString(" --write")
+	case act.MayWrite:
+		b.WriteString(" [--write]")
+	}
+	if act.Danger {
+		b.WriteString(" --yes")
+	}
+	return b.String() + "  # " + act.Desc + "\n" + params.String()
 }
 
 // Run 执行根命令并返回退出码。

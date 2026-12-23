@@ -29,7 +29,7 @@ func logSearchCmd(a *app.App, g *Global) *cobra.Command {
 		Use:     "search",
 		Aliases: []string{"ls"},
 		Short:   "按模块/目标/关键字/时间筛选操作记录",
-		Example: `  devx log search --module mysql --target prod-ro --since 7d
+		Example: `  devx log search --module db --target prod-ro --since 7d
   devx log search --failed --limit 50
   devx log search --grep "DELETE FROM"`,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -59,7 +59,7 @@ func logSearchCmd(a *app.App, g *Global) *cobra.Command {
 			return render.Write(os.Stdout, out, res)
 		},
 	}
-	c.Flags().StringVar(&f.Module, "module", "", "按模块过滤：mysql|redis|ssh|jenkins")
+	c.Flags().StringVar(&f.Module, "module", "", "按模块过滤：db|redis|ssh|jenkins|gitlab|targets|config")
 	c.Flags().StringVar(&f.Action, "action", "", "按动作名过滤，如 query")
 	c.Flags().StringVar(&f.Target, "to", "", "按目标名过滤")
 	c.Flags().StringVar(&f.Grep, "grep", "", "在 payload / 参数里搜关键字")

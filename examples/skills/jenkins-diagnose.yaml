@@ -1,0 +1,26 @@
+# 一次拿到构建状态、失败阶段和日志里的关键报错，不必把整份日志读进上下文。
+name: jenkins-diagnose
+description: 诊断 Jenkins 构建失败：状态、失败阶段、日志中的关键报错
+
+params:
+  target: { type: string, required: true, desc: Jenkins 目标名 }
+  job: { type: string, required: true, desc: job 名，文件夹内用 a/b/c }
+  build: { type: string, default: lastBuild, desc: 构建号，或 lastFailedBuild 等 }
+
+steps:
+  - id: st
+    use: jenkins.status
+    target: "{{.target}}"
+    with: { job: "{{.job}}", build: "{{.build}}" }
+
+  - id: log
+    when: '{{if not .st.data.building}}{{ne .st.data.result "SUCCESS"}}{{end}}'
+    use: jenkins.log
+    target: "{{.target}}"
+    continue_on_error: true
+    # 用上一步拿到的确切构建号，避免两次请求之间 lastBuild 变了。
+    with: { job: "{{.job}}", build: "{{.st.data.number}}", tail: 3000 }
+
+output: |
+  {{.st.text}}{{with .log.text}}关键日志（末尾 3000 行内）：
+  {{errors 60 .}}{{end}}

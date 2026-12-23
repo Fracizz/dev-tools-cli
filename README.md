@@ -52,7 +52,7 @@ devx redis cmd -t prod-cache --args TTL,lock:order:10086
 
 # SSH
 devx ssh exec -t bastion "systemctl is-active nginx"
-devx ssh push -t bastion ./deploy.sh /tmp/deploy.sh
+devx ssh push -t bastion ./deploy.sh /tmp/deploy.sh --write
 
 # Jenkins
 devx jenkins jobs -t ci
@@ -112,7 +112,8 @@ devx config import devx.yaml
 devx mcp serve
 
 # 2) 纯 CLI：让 agent 先自学再调用
-devx describe -o json
+devx describe                 # 全部动作
+devx describe gitlab          # 某个模块或动作的参数
 devx db query -t prod-ro "..." -o json
 ```
 
@@ -159,13 +160,22 @@ devx skill run check-order-stuck --order_id 10086
 devx skill list -o json      # agent 用这个发现可用任务
 ```
 
+长日志不必整份交给 agent。步骤可以带条件，输出可以只留关键行：
+
+- `when`：条件模板，渲染为空或 `false` 时跳过这一步
+- `continue_on_error: true`：失败不中断，原因写进该步骤的 `.error` 和 `.text`
+- 文本函数：`errors 60`（错误行及前后文，约 60 行）、`grep "正则"`、`tail 20`，写法如 `{{.log.text | errors 60}}`
+- 写了 `output` 就只返回它，不再附带中间结果
+
+[examples/skills](./examples/skills) 里有可直接复制使用的 `jenkins-diagnose`、`gitlab-diagnose`、`host-check`；[agent-skill](./agent-skill) 是给 Claude Code / Codex / Cursor 用的技能说明。
+
 `devx mcp serve` 会把每个 skill 暴露成 `skill_<名称>` 工具，agent 可以直接调用整件事，不用自己逐步拼装：
 
 - 名称只能含字母、数字、`_`、`-`，不超过 58 个字符；参数不能叫 `write` / `yes`。不符合的会跳过，并在 stderr 说明原因
 - 步骤里声明了 `write: true` / `yes: true` 的 skill，调用方还要自己传 `write=true` / `yes=true`，否则一步都不执行；目标的 `allow_write` / `allow_danger` 照常生效
 - 增改 YAML 后需重启 MCP 服务
 
-skill 同样走完整管道：每一步都受策略约束、都会留痕。需要别的语言写扩展，就放一个 `devx-skill-<name>` 可执行文件到 PATH，用 JSON stdin/stdout 通信。
+skill 同样走完整管道：每一步都受策略约束、都会留痕。用其他语言写扩展的外部插件协议还在路线图里，尚未实现。
 
 ## 架构
 
@@ -189,7 +199,7 @@ registry（动词 = 数据：参数 schema + 策略标签）
 | `internal/app` | 执行管道 |
 | `internal/modules/*` | mysql / redis / ssh / jenkins / gitlab 的原子动词 |
 | `internal/transfer` | 配置的导出、加密、合并与同步 |
-| `internal/skill` | YAML 编排引擎与外部插件协议 |
+| `internal/skill` | YAML 编排引擎 |
 | `mcpsrv` | registry 与 skill → MCP 工具 |
 
 ## 状态

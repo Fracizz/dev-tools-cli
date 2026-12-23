@@ -173,7 +173,7 @@ func Secret(v string) (string, error) {
 		name := strings.TrimPrefix(v, "env:")
 		got := os.Getenv(name)
 		if got == "" {
-			return "", fmt.Errorf("环境变量 %s 为空", name)
+			return "", fmt.Errorf("环境变量 %s 未设置（设置后需重启终端或 agent 才生效，重试无用）", name)
 		}
 		return got, nil
 	case strings.HasPrefix(v, "keyring:"):

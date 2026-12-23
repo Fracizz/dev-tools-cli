@@ -1,0 +1,32 @@
+# 一次拿到流水线状态、未成功的作业，以及第一个失败作业的关键报错。
+name: gitlab-diagnose
+description: 诊断 GitLab 流水线失败：未成功的作业、首个失败作业的关键报错
+
+params:
+  target: { type: string, default: gitlab, desc: GitLab 目标名 }
+  project: { type: string, required: true, desc: 项目路径，如 group/app }
+  ref: { type: string, desc: 只看该分支或标签的最新流水线 }
+  id: { type: string, default: latest, desc: 流水线 ID；给了 ID 就不要再传 ref }
+
+steps:
+  - id: pl
+    use: gitlab.pipeline
+    target: "{{.target}}"
+    with: { project: "{{.project}}", id: "{{.id}}", ref: "{{.ref}}" }
+
+  - id: log
+    when: '{{range .pl.rows}}{{if eq .status "failed"}}true{{break}}{{end}}{{end}}'
+    use: gitlab.job_log
+    target: "{{.target}}"
+    continue_on_error: true
+    with:
+      project: "{{.project}}"
+      job: '{{range .pl.rows}}{{if eq .status "failed"}}{{.job}}{{break}}{{end}}{{end}}'
+      tail: 3000
+
+output: |
+  {{.pl.text}}
+  {{- range .pl.rows}}{{if not (or (eq .status "success") (eq .status "skipped") (eq .status "manual") (eq .status "created"))}}
+  作业 {{.job}} {{.stage}}/{{.name}} {{.status}} {{.reason}}{{end}}{{end}}
+  {{with .log.text}}首个失败作业的关键日志（末尾 3000 行内）：
+  {{errors 60 .}}{{end}}

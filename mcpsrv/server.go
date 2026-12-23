@@ -247,10 +247,15 @@ func toolResult(res *registry.Result, err error) map[string]any {
 			"isError": true,
 		}
 	}
-	payload, _ := json.MarshalIndent(render.AsMap(res), "", "  ")
+	m := render.AsMap(res)
+	if text, ok := m["text"].(string); ok && len(m) == 1 {
+		// 只有文本时原样返回：包成 JSON 会把换行全部转义，白占 agent 的上下文。
+		return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}}
+	}
+	payload, _ := json.Marshal(m)
 	return map[string]any{
 		"content":           []map[string]any{{"type": "text", "text": string(payload)}},
-		"structuredContent": render.AsMap(res),
+		"structuredContent": m,
 	}
 }
 
