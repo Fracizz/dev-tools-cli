@@ -6,6 +6,10 @@ record:
   enabled: true
   keep_days: 90
 
+update:
+  check: true                # 每天检查一次新版本并提示；false 关闭
+  # url: https://platform.example.com/api   # 平台 API 根地址；内部发布的安装包已内置，不用填
+
 targets:
   - name: prod-ro
     kind: mysql

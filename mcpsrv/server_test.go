@@ -245,3 +245,21 @@ func TestUnexposableSkillsAreSkippedWithReason(t *testing.T) {
 		t.Errorf("合法的 skill 不应受影响，共 %d 个工具", h.srv.ToolCount())
 	}
 }
+
+func TestInitializeMentionsNewVersion(t *testing.T) {
+	h := newHarness(t)
+	text := func() string {
+		res, rerr := h.srv.dispatch(context.Background(), &request{Method: "initialize"})
+		if rerr != nil {
+			t.Fatal(rerr.Message)
+		}
+		return res.(map[string]any)["instructions"].(string)
+	}
+	if strings.Contains(text(), "devx update") {
+		t.Error("没有新版本时不应提示升级")
+	}
+	h.srv.NewVersion = "1.2.0"
+	if got := text(); !strings.Contains(got, "1.2.0") || !strings.Contains(got, "devx update") {
+		t.Errorf("应提示升级：%s", got)
+	}
+}

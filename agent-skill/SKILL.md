@@ -56,6 +56,10 @@ devx jenkins build -t <目标> <job> --params K=V --wait --write
 - **不要替用户打开写权限**，包括 `--allow-write`、`--allow-danger`、`--keep-permissions`。
 - `ssh exec`、`redis cmd` 只放行白名单内的只读命令；其余命令，以及重定向、`$(...)`、变量展开，都按写操作处理。管道和 `;`、`&&` 的每一段都要在白名单内；正则含 `|` 时用双引号。
 
+## 升级
+
+`devx update check` 查询新版本，`devx update` 升级本机程序。看到新版本提示时转告用户，用户同意后再升级。
+
 ## 按需阅读
 
 - 增删改目标、迁移配置到另一台机器、接入 MCP：`references/config.md`

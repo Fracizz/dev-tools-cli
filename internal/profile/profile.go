@@ -72,6 +72,13 @@ type Config struct {
 		// KeepDays 超过天数的记录由 `devx log prune` 清理；0 表示不限。
 		KeepDays int `yaml:"keep_days,omitempty"`
 	} `yaml:"record"`
+	// Update 升级检查设置。
+	Update struct {
+		// URL 是研发测试平台的 API 根地址；留空用构建时内置的地址。
+		URL string `yaml:"url,omitempty"`
+		// Check 控制每天一次的新版本提示，默认开启；关闭后仍可手动执行 devx update。
+		Check bool `yaml:"check"`
+	} `yaml:"update,omitempty"`
 
 	path string
 }
@@ -93,6 +100,7 @@ func Load() (*Config, error) {
 	p := filepath.Join(Home(), "config.yaml")
 	cfg := &Config{path: p}
 	cfg.Record.Enabled = true
+	cfg.Update.Check = true
 	b, err := os.ReadFile(p)
 	if os.IsNotExist(err) {
 		return cfg, nil

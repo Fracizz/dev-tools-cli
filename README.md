@@ -20,6 +20,17 @@ go install github.com/Fracizz/dev-tools-cli/cmd/devx@latest
 
 或从 [Releases](https://github.com/Fracizz/dev-tools-cli/releases) 下载对应平台的二进制。
 
+### 升级
+
+```bash
+devx update check    # 只查询
+devx update          # 下载、校验并替换当前程序
+```
+
+新版本来自研发测试平台的「工具发版」。从平台下载的安装包已内置平台地址；`go install` 或 GitHub Releases 的构建没有内置，可在 `config.yaml` 里设 `update.url`，或用环境变量 `DEVX_UPDATE_URL` 指定。
+
+有升级源时，`devx` 每天联网检查一次，有新版本就在 stderr 提示（`-o json` 等机读输出不提示）；`devx mcp serve` 会请 agent 转告用户。设 `update.check: false` 可关闭。
+
 ## 用
 
 先添加连接目标：
@@ -200,6 +211,8 @@ registry（动词 = 数据：参数 schema + 策略标签）
 | `internal/modules/*` | mysql / redis / ssh / jenkins / gitlab 的原子动词 |
 | `internal/transfer` | 配置的导出、加密、合并与同步 |
 | `internal/skill` | YAML 编排引擎 |
+| `internal/update` | 查询、下载并安装新版本 |
+| `tools/publish` | 构建安装包并发布到平台（维护者用） |
 | `mcpsrv` | registry 与 skill → MCP 工具 |
 
 ## 状态
@@ -216,6 +229,19 @@ registry（动词 = 数据：参数 schema + 策略标签）
 - [ ] keyring 凭据、`devx doctor`
 - [ ] `devx log replay <id>`（只读动作重放）
 - [ ] PostgreSQL / Kubernetes 模块
+
+## 发布到平台（维护者）
+
+把 `DEVX_UPDATE_URL`、`DEVX_S3_ENDPOINT`、`DEVX_S3_ACCESS_KEY`、`DEVX_S3_SECRET_KEY` 写进 Git 忽略的 `.release.env`，提交改动后执行：
+
+```bash
+go run ./tools/publish -version 1.2.0 -check
+go run ./tools/publish -version 1.2.0 -note "一句话更新说明"
+```
+
+它会构建 Windows / Linux amd64 安装包，上传后合并 `releases/index.json`。已发布或在平台上删除过的版本号不能重用；把版本标记为「已废弃」后，不再推荐给用户。
+
+## 贡献
 
 欢迎 issue 和 PR。模块是最容易贡献的部分：实现 `Register(a, r)` 把动词注册进 registry 即可，安全与留痕由管道统一负责。
 

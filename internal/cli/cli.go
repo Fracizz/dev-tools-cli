@@ -53,7 +53,8 @@ func Build(a *app.App, version string) *cobra.Command {
 	for _, mod := range a.Reg.Modules() {
 		root.AddCommand(moduleCmd(a, g, mod))
 	}
-	root.AddCommand(targetsCmd(a, g), configCmd(a, g), describeCmd(a, g), LogCmd(a, g), SkillCmd(a, g), MCPCmd(a, version))
+	root.AddCommand(targetsCmd(a, g), configCmd(a, g), describeCmd(a, g), LogCmd(a, g), SkillCmd(a, g), MCPCmd(a, version), updateCmd(a, g, version))
+	root.PersistentPostRun = func(cmd *cobra.Command, _ []string) { notifyUpdate(cmd, a, g, version) }
 	return root
 }
 

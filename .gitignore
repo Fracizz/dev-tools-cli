@@ -13,3 +13,5 @@ coverage.*
 config.yaml
 ops.db*
 /blobs/
+# 发布用的平台地址与存储凭据
+/.release.env

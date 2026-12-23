@@ -34,6 +34,7 @@ skills 目录里的 YAML 编排以 skill_<名称> 的形式一并暴露，增改
 			for _, reason := range skipped {
 				fmt.Fprintf(os.Stderr, "警告：未暴露 %s\n", reason)
 			}
+			srv.NewVersion, _ = knownUpdate(cmd.Context(), a, version)
 			fmt.Fprintf(os.Stderr, "devx MCP 服务已启动（stdio），共 %d 个工具\n", srv.ToolCount())
 			return srv.Serve(cmd.Context(), os.Stdin, os.Stdout)
 		},

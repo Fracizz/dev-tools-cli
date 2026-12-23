@@ -20,6 +20,17 @@ go install github.com/Fracizz/dev-tools-cli/cmd/devx@latest
 
 Or grab a binary from [Releases](https://github.com/Fracizz/dev-tools-cli/releases).
 
+### Upgrade
+
+```bash
+devx update check    # query only
+devx update          # download, verify and replace the running binary
+```
+
+New versions come from an internal release platform. Packages published there have its address built in; `go install` and GitHub Releases builds do not, so set `update.url` in `config.yaml` or the `DEVX_UPDATE_URL` environment variable.
+
+When a source is configured, `devx` checks once a day and prints a notice to stderr (never with machine-readable output such as `-o json`); `devx mcp serve` asks the agent to tell the user. Set `update.check: false` to turn this off.
+
 ## Use
 
 Add your connection targets first:
@@ -185,6 +196,8 @@ Pipeline shared by all three surfaces:
 | `internal/modules/*` | atomic verbs for mysql / redis / ssh / jenkins / gitlab |
 | `internal/transfer` | config export, encryption, merge and sync |
 | `internal/skill` | YAML orchestration engine |
+| `internal/update` | query, download and install new versions |
+| `tools/publish` | build packages and publish them to the platform (maintainers) |
 | `mcpsrv` | registry and skills → MCP tools |
 
 ## Status

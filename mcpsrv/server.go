@@ -43,6 +43,9 @@ type Server struct {
 	app     *app.App
 	version string
 	skills  []skillTool
+
+	// NewVersion 非空时，在 initialize 的说明里请 agent 提醒用户升级。
+	NewVersion string
 }
 
 // New 构造服务。packs 里的 skill 以 skill_<名称> 的形式与原子动词一起暴露；
@@ -96,13 +99,17 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 func (s *Server) dispatch(ctx context.Context, req *request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
+		instructions := "运维工具箱：SSH / MySQL / Redis / Jenkins / GitLab。所有调用默认只读，" +
+			"写操作需要参数 write=true 且目标开启 allow_write；每次调用都会记入本地审计库。" +
+			"skill_ 开头的工具是编排好的业务任务，有合适的就优先用它，不必自己逐步拼装。"
+		if s.NewVersion != "" {
+			instructions += fmt.Sprintf("devx 有新版本 %s（当前 %s），请告诉用户可运行 devx update 升级。", s.NewVersion, s.version)
+		}
 		return map[string]any{
 			"protocolVersion": protocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "dev-tools-cli", "version": s.version},
-			"instructions": "运维工具箱：SSH / MySQL / Redis / Jenkins / GitLab。所有调用默认只读，" +
-				"写操作需要参数 write=true 且目标开启 allow_write；每次调用都会记入本地审计库。" +
-				"skill_ 开头的工具是编排好的业务任务，有合适的就优先用它，不必自己逐步拼装。",
+			"instructions":    instructions,
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
